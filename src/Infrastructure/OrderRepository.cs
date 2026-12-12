@@ -26,10 +26,10 @@ public sealed class OrderRepository(StoreDb db) : IOrderRepository
         foreach (var item in lines)
         {
             var product = await db.Products.AsNoTracking().SingleOrDefaultAsync(x => x.Id == item.Id, ct);
-            if (product == null || product.Price != item.Price)
+            if (product == null || !product.Active || product.Price != item.Price)
                 throw new ShopException("Ürün veya fiyat değişti. Sepeti yenileyin.");
             var updated = await db.Products
-                .Where(x => x.Id == item.Id && x.Stock >= item.Quantity && x.Price == product.Price)
+                .Where(x => x.Id == item.Id && x.Active && x.Stock >= item.Quantity && x.Price == product.Price)
                 .ExecuteUpdateAsync(s => s.SetProperty(p => p.Stock, p => p.Stock - item.Quantity), ct);
             if (updated != 1) throw new ShopException("Yeterli stok yok. Sepeti yenileyin.");
             subtotal = checked(subtotal + product.Price * item.Quantity);

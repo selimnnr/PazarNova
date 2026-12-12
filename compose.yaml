@@ -3,6 +3,7 @@ services:
   store:
     build: .
     ports: ["127.0.0.1:5080:8080"]
+    volumes: ["storedata:/app/data"]
     environment:
       ConnectionStrings__Postgres: Host=db;Database=pazarnova;Username=store;Password=${STORE_PASSWORD:?Set STORE_PASSWORD}
       ConnectionStrings__Redis: cache:6379,abortConnect=false
@@ -77,6 +78,7 @@ services:
       SEQ_FIRSTRUN_ADMINPASSWORD: ${STORE_PASSWORD}
     volumes: ["seq:/data"]
 volumes:
+  storedata:
   postgres:
   rabbit:
   warehouse:

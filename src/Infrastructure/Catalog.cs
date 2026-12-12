@@ -34,7 +34,7 @@ public sealed class Catalog(StoreDb db, IDistributedCache cache, IHttpClientFact
             }
             catch (Exception e) when (!ct.IsCancellationRequested) { log.LogWarning(e, "Cache write failed"); }
         }
-        var stock = await db.Products.Select(x => new { x.Id, x.Stock, x.Price }).ToDictionaryAsync(x => x.Id, ct);
+        var stock = await db.Products.Where(x => x.Active).Select(x => new { x.Id, x.Stock, x.Price }).ToDictionaryAsync(x => x.Id, ct);
         products.RemoveAll(x => !stock.ContainsKey(x.Id));
         foreach (var p in products) (p.Stock, p.Price) = (stock[p.Id].Stock, stock[p.Id].Price);
         if (string.IsNullOrWhiteSpace(term)) return products;
@@ -49,7 +49,7 @@ public sealed class Catalog(StoreDb db, IDistributedCache cache, IHttpClientFact
                 using var result = JsonDocument.Parse(await response.Content.ReadAsStreamAsync(ct));
                 var ids = result.RootElement.GetProperty("hits").GetProperty("hits").EnumerateArray()
                     .Select(hit => int.Parse(hit.GetProperty("_id").GetString()!)).ToHashSet();
-                if (ids.Count > 0) return products.Where(p => ids.Contains(p.Id)).ToList();
+                if (ids.Count > 0 && products.Count <= 12) return products.Where(p => ids.Contains(p.Id)).ToList();
             }
             catch (Exception e) when (!ct.IsCancellationRequested) { log.LogWarning(e, "Search fallback"); }
         }

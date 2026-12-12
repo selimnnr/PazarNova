@@ -1,0 +1,35 @@
+begin;
+insert into auth.users values ('10000000-0000-0000-0000-000000000001'),('10000000-0000-0000-0000-000000000002'),('10000000-0000-0000-0000-000000000003');
+insert into public.pn_profiles(id,role) values ('10000000-0000-0000-0000-000000000001','admin');
+insert into storage.objects values ('pn-products','10000000-0000-0000-0000-000000000002/10000000-0000-0000-0000-000000000004.jpg');
+set local role authenticated;
+set local request.jwt.claim.sub='10000000-0000-0000-0000-000000000002';
+select public.pn_profile('Seller','Demo');
+do $$begin
+ begin perform public.pn_decide(auth.uid(),true);raise exception 'unsafe'; exception when raise_exception then if sqlerrm='unsafe' then raise;end if;end;
+ assert public.pn_role()='pending';
+end $$;
+set local request.jwt.claim.sub='10000000-0000-0000-0000-000000000001';
+select public.pn_decide('10000000-0000-0000-0000-000000000002',true);
+set local request.jwt.claim.sub='10000000-0000-0000-0000-000000000002';
+select public.pn_save('{"id":0,"name":"Yeni","description":"Ürün","volume":"1 L","color":"Mor","category":"Hazırlık","stock":3,"price":50000,"active":true,"image":"10000000-0000-0000-0000-000000000002/10000000-0000-0000-0000-000000000004.jpg"}');
+do $$begin assert (select count(*) from public.pn_inventory())=1;end $$;
+set local request.jwt.claim.sub='10000000-0000-0000-0000-000000000003';
+do $$declare item_id int; payload jsonb; oid uuid:=gen_random_uuid();
+begin
+ select max(id) into item_id from public.pn_products;
+ payload:=jsonb_build_array(jsonb_build_object('id',item_id,'price',50000,'quantity',2));
+ assert (select count(*) from public.pn_inventory())=0;
+ begin update public.pn_profiles set role='admin';raise exception 'unprotected';exception when insufficient_privilege then null;end;
+ perform public.pn_checkout(oid,payload);
+ perform public.pn_checkout(oid,payload);
+ assert (select stock from public.pn_products where id=item_id)=1;
+ assert (select total from public.pn_orders where id=oid)=100000;
+ perform public.pn_cancel(oid);
+ assert (select stock from public.pn_products where id=item_id)=3;
+end $$;
+set local request.jwt.claim.sub='10000000-0000-0000-0000-000000000002';
+do $$begin assert (select count(*) from public.pn_orders)=0;end $$;
+set local role anon;
+select count(id) from public.pn_products;
+rollback;

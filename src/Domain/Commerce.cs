@@ -15,6 +15,9 @@ public sealed class Product
     public double Zoom { get; set; }
     public required string Source { get; set; }
     public double Rating { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string SellerId { get; set; } = "";
+    public bool Active { get; set; } = true;
     public int Reviews { get; set; }
 }
 
@@ -38,4 +41,12 @@ public sealed class OutboxEvent
     public bool Cancelled { get; set; }
     public DateTime Created { get; set; } = DateTime.UtcNow;
     public bool Sent { get; set; }
+}
+
+public sealed class ShopProfile
+{
+    public required string Id { get; set; }
+    public string Name { get; set; } = "";
+    public string Shop { get; set; } = "";
+    public string Role { get; set; } = "customer";
 }

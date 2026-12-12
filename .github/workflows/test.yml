@@ -18,4 +18,8 @@ jobs:
           export STORE_PASSWORD="$(openssl rand -hex 24)"
           echo "::add-mask::$STORE_PASSWORD"
           docker compose up -d --build
+          docker compose exec -T db createdb -U store pn_policy_test
+          node supabase/seed.mjs > "$RUNNER_TEMP/pn-seed.sql"
+          cat tests/postgres/fixture.sql supabase/001_store.sql "$RUNNER_TEMP/pn-seed.sql" tests/postgres/policies.sql |
+            docker compose exec -T db psql -U store -d pn_policy_test -v ON_ERROR_STOP=1
           bash tests/smoke.sh || { docker compose logs --tail 50 store reports; exit 1; }
