@@ -1,0 +1,11 @@
+.git
+.env*
+**/data
+**/bin
+**/obj
+**/photos
+**/keys
+**/*.local.json
+**/*.db*
+tests
+artifacts

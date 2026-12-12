@@ -1,0 +1,83 @@
+name: pazarnova
+services:
+  store:
+    build: .
+    ports: ["127.0.0.1:5080:8080"]
+    environment:
+      ConnectionStrings__Postgres: Host=db;Database=pazarnova;Username=store;Password=${STORE_PASSWORD:?Set STORE_PASSWORD}
+      ConnectionStrings__Redis: cache:6379,abortConnect=false
+      ConnectionStrings__Rabbit: amqp://store:${STORE_PASSWORD}@broker:5672
+      SearchUrl: http://search:9200/
+      SeqUrl: ${SEQ_URL:-}
+    depends_on:
+      db: {condition: service_healthy}
+      broker: {condition: service_healthy}
+      cache: {condition: service_started}
+      search: {condition: service_healthy}
+  reports:
+    build:
+      context: .
+      args: {APP: Reports}
+    command: ["Reports.dll"]
+    environment:
+      ConnectionStrings__Rabbit: amqp://store:${STORE_PASSWORD}@broker:5672
+      WarehouseUrl: http://clickhouse:8123
+      WarehousePassword: ${STORE_PASSWORD}
+    depends_on:
+      broker: {condition: service_healthy}
+      clickhouse: {condition: service_started}
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: pazarnova
+      POSTGRES_USER: store
+      POSTGRES_PASSWORD: ${STORE_PASSWORD}
+    volumes: ["postgres:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "store", "-d", "pazarnova"]
+      interval: 5s
+      retries: 20
+  cache:
+    image: redis:7-alpine
+  broker:
+    image: rabbitmq:4-alpine
+    hostname: broker
+    environment:
+      RABBITMQ_DEFAULT_USER: store
+      RABBITMQ_DEFAULT_PASS: ${STORE_PASSWORD}
+    volumes: ["rabbit:/var/lib/rabbitmq"]
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      retries: 25
+  clickhouse:
+    image: clickhouse/clickhouse-server:25.8
+    environment:
+      CLICKHOUSE_USER: reports
+      CLICKHOUSE_PASSWORD: ${STORE_PASSWORD}
+    volumes: ["warehouse:/var/lib/clickhouse"]
+  search:
+    image: opensearchproject/opensearch:2.19.3
+    environment:
+      discovery.type: single-node
+      node.store.allow_mmap: "false"
+      DISABLE_INSTALL_DEMO_CONFIG: "true"
+      DISABLE_SECURITY_PLUGIN: "true"
+      OPENSEARCH_JAVA_OPTS: -Xms512m -Xmx512m
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:9200"]
+      interval: 5s
+      retries: 40
+  seq:
+    profiles: ["logs"]
+    image: datalust/seq:2025.2
+    ports: ["127.0.0.1:5341:80"]
+    environment:
+      ACCEPT_EULA: ${SEQ_ACCEPT_EULA:-N}
+      SEQ_FIRSTRUN_ADMINPASSWORD: ${STORE_PASSWORD}
+    volumes: ["seq:/data"]
+volumes:
+  postgres:
+  rabbit:
+  warehouse:
+  seq:

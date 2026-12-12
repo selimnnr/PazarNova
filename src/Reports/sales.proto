@@ -1,0 +1,12 @@
+syntax = "proto3";
+option csharp_namespace = "PazarNova.Reports";
+package pazarnova;
+service Sales {
+  rpc Summary (SummaryRequest) returns (SummaryResponse);
+}
+message SummaryRequest {}
+message SummaryResponse {
+  int64 orders = 1;
+  int64 cancellations = 2;
+  int64 net_kurus = 3;
+}

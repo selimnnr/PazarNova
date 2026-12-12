@@ -1,0 +1,21 @@
+name: Store checks
+on: [push, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet test -c Release
+      - name: Check distributed order processing
+        run: |
+          export STORE_PASSWORD="$(openssl rand -hex 24)"
+          echo "::add-mask::$STORE_PASSWORD"
+          docker compose up -d --build
+          bash tests/smoke.sh || { docker compose logs --tail 50 store reports; exit 1; }
