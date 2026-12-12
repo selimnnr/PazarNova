@@ -1,0 +1,214 @@
+[
+  {
+    "id": 1,
+    "name": "Eco Şişe",
+    "volume": "2 L",
+    "color": "Siyah",
+    "category": "Suluk & Matara",
+    "description": "Geniş hacimli, yarı saydam gövde su seviyesini görmenizi sağlar. Yanınızda iki litre su taşımak için tek bir şişe yeterli.",
+    "price": 78800,
+    "stock": 20,
+    "images": [
+      "https://cdn.dsmcdn.com/ty1850/prod/QC_PREP/20260331/16/706d690e-643c-3420-b24a-a948dce6d057/1_org_zoom.jpg",
+      "https://cdn.dsmcdn.com/ty1849/prod/QC_PREP/20260403/15/5fad27e1-96c3-38df-aba3-552e67e5dfd3/1_org_zoom.jpg"
+    ],
+    "zoom": 1.72,
+    "source": "https://www.trendyol.com/tupperware/su-sisesi-suluk-matara-2-l-siyah-p-1126340576",
+    "rating": 4.5,
+    "reviews": 57
+  },
+  {
+    "id": 2,
+    "name": "Eco Şişe",
+    "volume": "750 ml",
+    "color": "Gizemli Yeşil",
+    "category": "Suluk & Matara",
+    "description": "Bel kısmı daralan yeşil şişe, çalışma masası ve günlük yürüyüşler için orta hacimli bir seçenek.",
+    "price": 50278,
+    "stock": 20,
+    "images": [
+      "https://cdn.dsmcdn.com/ty1848/prod/QC_PREP/20260331/17/0ea45f7b-5429-311f-b15b-110c56173b49/1_org_zoom.jpg"
+    ],
+    "zoom": 2.08,
+    "source": "https://www.trendyol.com/tupperware/su-sisesi-suluk-matara-750-ml-gizemli-yesil-p-1126353518",
+    "rating": 4.6,
+    "reviews": 78
+  },
+  {
+    "id": 3,
+    "name": "Eco Şişe",
+    "volume": "1 L",
+    "color": "Mor",
+    "category": "Suluk & Matara",
+    "description": "Bir litrelik mor şişe, su seviyesini görebileceğiniz yarı saydam bir gövdeye sahip.",
+    "price": 82500,
+    "stock": 20,
+    "images": [
+      "https://cdn.dsmcdn.com/ty1848/prod/QC_PREP/20260331/16/a70d8025-f3d2-3489-8ab4-de2c056c613a/1_org_zoom.jpg"
+    ],
+    "zoom": 1.98,
+    "source": "https://www.trendyol.com/tupperware/su-sisesi-suluk-matara-1-l-mor-p-1126343851",
+    "rating": 4.7,
+    "reviews": 69
+  },
+  {
+    "id": 4,
+    "name": "SuperSonic Manuel Rondo",
+    "volume": "300 ml",
+    "color": "Kırmızı",
+    "category": "Hazırlık",
+    "description": "Küçük porsiyonlarda soğan ve taze otları doğramak için ipli, elle çalışan mutfak yardımcısı.",
+    "price": 220000,
+    "stock": 20,
+    "images": [
+      "https://cdn.dsmcdn.com/ty1551/product/media/images/ty1551/prod/QC/20240917/10/1ba78531-3759-3b54-b0c9-b8f3339ca7aa/1_org_zoom.jpg",
+      "https://cdn.dsmcdn.com/ty1553/product/media/images/ty1551/prod/QC/20240917/10/b57cb33f-1830-33cb-9398-094ae68281f9/1_org_zoom.jpg",
+      "https://cdn.dsmcdn.com/ty1551/product/media/images/ty1552/prod/QC/20240917/10/f991efc9-44b0-361c-8573-9ad5467a1f92/1_org_zoom.jpg",
+      "https://cdn.dsmcdn.com/ty1551/product/media/images/ty1552/prod/QC/20240917/10/0b315b39-6a18-3e8b-9487-448bcafada0a/1_org_zoom.jpg"
+    ],
+    "zoom": 1.08,
+    "source": "https://www.trendyol.com/tupperware/supersonic-manuel-rondo-300-ml-p-39675850",
+    "rating": 4.8,
+    "reviews": 578
+  },
+  {
+    "id": 5,
+    "name": "Şeker Kaplar 4’lü Set",
+    "volume": "4 × 300 ml",
+    "color": "Turkuaz",
+    "category": "Saklama Kapları",
+    "description": "Dört ayrı kapta kahvaltılık ve atıştırmalıkları saklayın. Her bir kap 13,3 cm çapında ve 5 cm yüksekliğinde.",
+    "price": 138400,
+    "stock": 20,
+    "images": [
+      "https://cdn.dsmcdn.com/ty1394/product/media/images/prod/QC/20240630/13/9772d48a-2de6-3169-b4fd-6f983a3f64ca/1_org_zoom.jpg",
+      "https://cdn.dsmcdn.com/ty1392/product/media/images/prod/QC/20240630/13/faf2248a-7072-3b29-8323-c625d5b6d351/1_org_zoom.jpg",
+      "https://cdn.dsmcdn.com/ty1393/product/media/images/prod/QC/20240630/13/21d9ba30-2377-3434-beb1-cb3eaffd103e/1_org_zoom.jpg"
+    ],
+    "zoom": 1.15,
+    "source": "https://www.trendyol.com/tupperware/buzdolabi-saklama-ve-servis-kabi-seker-kaplar-turkuaz-300-ml-4-lu-p-75739555",
+    "rating": 4.6,
+    "reviews": 386
+  },
+  {
+    "id": 6,
+    "name": "Eco Şişe",
+    "volume": "750 ml",
+    "color": "Royal Mavi",
+    "category": "Suluk & Matara",
+    "description": "Kolay açılan kapaklı, mavi tonlu su şişesi. İnce orta bölümü kavramayı kolaylaştırır.",
+    "price": 58400,
+    "stock": 20,
+    "images": [
+      "https://cdn.dsmcdn.com/ty1599/prod/QC/20241113/12/c8d66a52-c1cc-382c-9316-95a5d9459816/1_org_zoom.jpg"
+    ],
+    "zoom": 1.48,
+    "source": "https://www.trendyol.com/tupperware/eco-sise-750-ml-royal-kk-mavi-p-299604479",
+    "rating": 4.5,
+    "reviews": 72
+  },
+  {
+    "id": 7,
+    "name": "Eco Şişe",
+    "volume": "500 ml",
+    "color": "Portakal",
+    "category": "Suluk & Matara",
+    "description": "Yarım litrelik turuncu şişeyi küçük çantalara kolayca yerleştirebilirsiniz.",
+    "price": 59000,
+    "stock": 20,
+    "images": [
+      "https://cdn.dsmcdn.com/ty1599/prod/QC/20241113/13/f9097f03-a870-3008-9dc2-b3ee279bf2ca/1_org_zoom.jpg"
+    ],
+    "zoom": 1.84,
+    "source": "https://www.trendyol.com/tupperware/eco-sise-kolay-kapak-suluk-ve-matara-portakal-500-ml-p-816526437",
+    "rating": 4.7,
+    "reviews": 901
+  },
+  {
+    "id": 8,
+    "name": "Eco Şişe",
+    "volume": "750 ml",
+    "color": "Sorbet",
+    "category": "Suluk & Matara",
+    "description": "Pastel mor gövdeli matara, günlük kullanım için 750 ml su alır.",
+    "price": 63914,
+    "stock": 20,
+    "images": [
+      "https://cdn.dsmcdn.com/ty1908/prod/QC_PREP/20260709/10/f117178e-31bd-3625-a79b-9fcc8de75e99/1_org_zoom.jpg"
+    ],
+    "zoom": 1.65,
+    "source": "https://www.trendyol.com/tupperware/sise-750ml-sorbet-p-1166621101",
+    "rating": 4.6,
+    "reviews": 26
+  },
+  {
+    "id": 9,
+    "name": "Eco Şişe",
+    "volume": "750 ml",
+    "color": "Mor",
+    "category": "Suluk & Matara",
+    "description": "Kolay kapaklı mor matara, yürüyüşte ve işte suyunuzu yanınızda taşımanız için tasarlandı.",
+    "price": 72500,
+    "stock": 20,
+    "images": [
+      "https://cdn.dsmcdn.com/ty1601/prod/QC/20241113/12/cb5d26b8-9ed6-3464-a5f1-db621e27e311/1_org_zoom.jpg"
+    ],
+    "zoom": 1.65,
+    "source": "https://www.trendyol.com/tupperware/eco-sise-kolay-kapak-suluk-matara-mor-750-ml-p-816534940",
+    "rating": 4.6,
+    "reviews": 624
+  },
+  {
+    "id": 10,
+    "name": "Eco Şişe",
+    "volume": "750 ml",
+    "color": "Okyanus",
+    "category": "Suluk & Matara",
+    "description": "Açık mavi, yarı saydam gövde ve kolay açılan kapak bir arada.",
+    "price": 94200,
+    "stock": 20,
+    "images": [
+      "https://cdn.dsmcdn.com/ty1601/prod/QC/20241113/12/e2315350-ef57-3db3-bf74-1f4b807c92c1/1_org_zoom.jpg",
+      "https://cdn.dsmcdn.com/ty1600/prod/QC/20241113/12/dce2c5f9-cc6a-319c-bf18-e27f4cac0e8b/1_org_zoom.jpg",
+      "https://cdn.dsmcdn.com/ty1599/prod/QC/20241113/12/88b99613-57a4-303a-9eee-3b6957dcc0b9/1_org_zoom.jpg"
+    ],
+    "zoom": 1.53,
+    "source": "https://www.trendyol.com/tupperware/eco-sise-kolay-kapak-suluk-matara-okyanus-750-ml-p-853420851",
+    "rating": 4.7,
+    "reviews": 1290
+  },
+  {
+    "id": 11,
+    "name": "Bölmeli Beslenme Kutusu",
+    "volume": "1 L",
+    "color": "Turuncu",
+    "category": "Beslenme Kutuları",
+    "description": "Sandviç ve atıştırmalıklarınızı aynı kutunun farklı bölmelerinde taşıyın.",
+    "price": 70000,
+    "stock": 20,
+    "images": [
+      "https://cdn.dsmcdn.com/ty1839/prod/QC_PREP/20260318/19/66004037-df35-30fb-9efa-ed591c09fe07/1_org_zoom.jpg"
+    ],
+    "zoom": 1.16,
+    "source": "https://www.trendyol.com/tupperware/bolmeli-beslenme-kutusu-1l-turuncu-p-1121158303",
+    "rating": 4.5,
+    "reviews": 24
+  },
+  {
+    "id": 12,
+    "name": "Eco Şişe",
+    "volume": "500 ml",
+    "color": "Süt Mısır",
+    "category": "Suluk & Matara",
+    "description": "Açık sarı renkli, küçük boy su şişesi. Yarım litre kapasiteye ve kolay açılan kapağa sahip.",
+    "price": 58800,
+    "stock": 20,
+    "images": [
+      "https://cdn.dsmcdn.com/ty1600/prod/QC/20241113/12/f35dcd86-6216-3389-82fa-cf0e1ffcfa13/1_org_zoom.jpg"
+    ],
+    "zoom": 2.05,
+    "source": "https://www.trendyol.com/tupperware/eco-sise-suluk-matara-kolay-kapak-sut-misir-500ml-p-364552183",
+    "rating": 4.7,
+    "reviews": 364
+  }
+]

@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#006957">
+<meta name="referrer" content="no-referrer">
+<meta name="description" content="Tupperware Eco şişeleri, saklama kapları, beslenme kutuları ve mutfak yardımcılarını PazarNova’da keşfedin.">
+<meta name="robots" content="noindex">
+<title>PazarNova • Tupperware Koleksiyonu</title>
+<link rel="icon" href="logo.svg">
+<link rel="stylesheet" href="style.css">
+<script type="module" src="shop.js"></script>
+</head>
+<body>
+<div class="bar"><div class="wrap">
+<span><i data-i="Truck"></i> 1.000 TL ve üzeri siparişlerde ücretsiz kargo</span>
+<div><button data-action="orders"><i data-i="Package"></i>Siparişlerim</button><button data-action="help"><i data-i="CircleHelp"></i>Yardım</button></div>
+</div></div>
+<header><div class="wrap header">
+<a class="logo" href="./"><img src="logo.svg" alt="">Pazar<span>Nova</span></a>
+<form id="search" role="search"><button aria-label="Ara"><i data-i="Search"></i></button><input id="q" type="search" placeholder="Tupperware ürünlerinde ara..." aria-label="Ürün ara" autocomplete="off"><section id="hits" hidden></section></form>
+<div class="tools">
+<button data-action="account" aria-label="Hesabım"><i data-i="UserRound"></i><span>Hesabım</span></button>
+<button data-action="fav" aria-label="Favorilerim"><i data-i="Heart"></i><span>Favorilerim</span><b id="likes" hidden></b></button>
+<button data-action="cart" aria-label="Sepetim"><i data-i="ShoppingBag"></i><span>Sepetim</span><b id="count">0</b></button>
+</div>
+</div><nav class="wrap" id="nav" aria-label="Kategoriler"></nav></header>
+<main class="wrap">
+<section id="hero" aria-label="Koleksiyonlar"></section>
+<section id="products">
+<div class="title"><h2 id="heading">Öne çıkanlar</h2><div id="filters"></div></div>
+<div id="grid" class="grid"><p>Ürünler yükleniyor…</p></div>
+<div id="more"></div>
+</section>
+<section class="benefits">
+<div><i data-i="Truck"></i><span><b>Ücretsiz kargo</b>1.000 TL ve üzeri siparişlerde</span></div>
+<div><i data-i="Heart"></i><span><b>Favori listeniz</b>Beğendiklerinizi kaydedin</span></div>
+<div><i data-i="PackageCheck"></i><span><b>Sipariş takibi</b>Siparişlerinizi tek yerde görün</span></div>
+</section>
+</main>
+<footer><div class="wrap"><a class="logo" href="./"><img src="logo.svg" alt="">Pazar<span>Nova</span></a>
+<p>Bağımsız Tupperware seçkisi · Demo mağaza<br>Fiyatlar örnektir. Ödeme ve gönderim yapılmaz.</p>
+<button data-action="help">Yardım ve kaynaklar</button></div></footer>
+<dialog id="panel" aria-labelledby="paneltitle"></dialog>
+<div role="status" id="toast"></div>
+</body></html>
