@@ -6,6 +6,12 @@ Tupperware ürünlerine odaklanan bağımsız bir e-ticaret uygulaması. İlk ka
 
 **Bu bir deneme mağazasıdır.** Ödeme almaz ve kargo oluşturmaz. Mağaza adı, fiyat, stok ve ücretsiz kargo eşiği örnektir. Tupperware ile yetkili satıcılık ilişkisi iddia edilmez.
 
+## Hesap ve satıcı işlemleri
+
+[Satıcı panelini açın](https://selimnnr.github.io/PazarNova/#satici) ve **Demo profilleri → Satıcı → Ürün ekle** yolunu izleyin. Yüklediğiniz örnek ürünleri yalnızca aynı tarayıcıda görürsünüz.
+
+[Hesaplar ve bulut kurulumu](docs/accounts.md) sayfasında yerel yönetici yetkisi, satıcı onayı, Supabase, Google ve telefon doğrulama ayarları açıklanmıştır. Sağlayıcı ayarları tamamlanana kadar Google ve SMS düğmeleri devre dışıdır.
+
 ## Bilgisayarda çalıştırma
 
 .NET 10 SDK ile proje kökünde aşağıdaki komutu çalıştırın. Windows'ta `Baslat.cmd` dosyasını da kullanabilirsiniz.
@@ -16,7 +22,7 @@ dotnet run --project src/Store --urls http://127.0.0.1:5080
 
 [Mağazayı açın](http://127.0.0.1:5080). Yerel sürümde deneme hesabı oluşturun. Gerçek kişisel veri girmeyin. SQLite veritabanı ilk çalıştırmada `src/Store/data` içinde oluşturulur. Katalog, tablo boşken `src/Store/wwwroot/catalog.json` dosyasından yüklenir. Mevcut veritabanındaki fiyat ve stoklar kendiliğinden değişmez.
 
-GitHub Pages sürümü aynı arayüzü kullanır. Ürünleri JSON dosyasından okur. Oturum açmadan çalışan bu sürüm siparişleri yalnızca tarayıcıya kaydeder. GitHub Pages sunucusunda ASP.NET Core çalışmaz. GitHub kopyasında görseller dış kaynaktan yüklenir. Yerel fotoğraf arşivi Git ve Docker kapsamı dışındadır.
+Bulut ayarları boşken GitHub Pages sürümü tarayıcı demosunu kullanır. Ürünleri JSON dosyasından okur. Oturum açmadan çalışan bu sürüm siparişleri yalnızca tarayıcıya kaydeder. GitHub Pages sunucusunda ASP.NET Core çalışmaz. GitHub kopyasında görseller dış kaynaktan yüklenir. Yerel fotoğraf arşivi Git ve Docker kapsamı dışındadır.
 
 ## Mimari
 
@@ -69,7 +75,7 @@ GitHub Actions, Linux üzerinde .NET testlerini çalıştırır. Ardından Docke
 
 1. Marka adı ve alan adını kesinleştirin. Tedarikçi ürün kodlarını, fotoğraf izinlerini, satış fiyatlarını ve gerçek stokları doğrulayın.
 2. Ödeme sağlayıcısı, teslimat adresleri, kargo, iade, e-fatura ve müşteri hizmetleri akışlarını bağlayın. Ticari bilgilendirme metinlerini tamamlayın.
-3. Üretim için ayrı kimlik bilgileri, TLS, kalıcı veri koruma anahtarları, sürümlü veritabanı geçişleri, yedekleme ve geri yükleme testleri sağlayın. Hesap kurtarma ve e-posta doğrulamasını kurun. Yetki, yük ve güvenlik testlerini tamamlayın.
+3. Üretim için ayrı kimlik bilgileri, TLS, kalıcı veri koruma anahtarları, sürümlü veritabanı geçişleri, yedekleme ve geri yükleme testleri sağlayın. Seçtiğiniz çalışma biçiminde hesap kurtarma ve e-posta doğrulamasını etkinleştirip sınayın. Yetki, yük ve güvenlik testlerini tamamlayın.
 4. Bu sürümde ERP, Entegra, eConnect, Debezium CDC, Meta CAPI, SMS ve İYS bağlantıları yoktur. Raporlama kendi sipariş olaylarını kullanır. Feed adresleri herhangi bir reklam hesabına veri göndermemektedir.
 
 Inter ve Lucide lisansları mağazanın statik dosya dizininde yer alır.
