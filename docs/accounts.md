@@ -14,7 +14,7 @@ Vitrin, Supabase tanımlandığında kimlik, profil, katalog ve sipariş işleml
 
 ## Satıcı paneli
 
-1. GitHub demosunda **Satıcı paneli → Demo profilleri → Satıcı** seçin. Üstteki **Ürün ekle** düğmesiyle görsel, ürün adı, kategori, renk, hacim, fiyat ve adet girin.
+1. [Ürün ekle](https://selimnnr.github.io/PazarNova/#urun) bağlantısı GitHub demosunda ziyaretçiyseniz satıcı profilini açar. Müşteri profilindeyseniz **Satıcı demosunda ürün ekle** düğmesini kullanın. Formda görsel, ürün adı, kategori, renk, hacim, fiyat ve adet girin.
 2. **Mağazada yayınla** seçiliyse kayıttan sonra ürün vitrinde görünür. Düzenle ekranında seçimi kaldırarak ürünü satıştan çekebilirsiniz. Yeni fotoğraflar tarayıcıda JPEG biçimine dönüştürülür. Yalnızca kullanım izniniz bulunan ürün fotoğrafları yükleyin.
 3. Başvuru akışını görmek için deneme bilgileriyle üye olun. Satıcı panelinden mağaza adıyla başvurun. Aynı tarayıcıda Yönetici demo profilinden başvuruyu onaylayın. Çıkış yapıp açtığınız hesaba tekrar girin. Satıcı yalnızca kendi ürünlerini düzenleyebilir.
 4. Demo profil seçicisi yalnızca bağımsız tarayıcı demosunda bulunur. Bir istemcinin kendisini yönetici olarak işaretlemesi gerçek ortamlarda yetki vermez.

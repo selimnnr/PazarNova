@@ -565,3 +565,86 @@
     text-align: right;
   }
 }
+
+/* Keep seller tools reachable without scrolling through categories. */
+.bar .new-product {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border-radius: 20px;
+  padding: 5px 12px;
+  color: #064d44;
+  background: #d1f8dc;
+  text-decoration: none;
+  font-weight: 720;
+  white-space: nowrap;
+}
+.bar .new-product:hover {
+  background: #fff;
+}
+.bar .new-product svg {
+  stroke-width: 2.5;
+}
+.bar .wrap {
+  height: 40px;
+}
+.tools button[data-action='cart'] {
+  gap: 13px;
+}
+.tools #count {
+  font-size: 11px;
+  font-weight: 700;
+  min-width: 21px;
+  height: 21px;
+  line-height: 17px;
+  left: 12px;
+  top: -10px;
+  padding: 1px 4px;
+  border: 1px solid white;
+  font-variant-numeric: tabular-nums;
+}
+.tools #count.has-items {
+  background: #c74a28;
+}
+dialog::backdrop {
+  backdrop-filter: none;
+}
+@media (max-width: 900px) {
+  .bar .wrap > div {
+    gap: 14px;
+  }
+  .bar .wrap > span {
+    font-size: 11px;
+  }
+}
+@media (max-width: 800px) {
+  .bar .wrap > div button {
+    display: none;
+  }
+}
+@media (max-width: 680px) {
+  .bar .wrap > span {
+    font-size: 0;
+  }
+  .bar .wrap > span:after {
+    content: '1.000 TL+ kargo ücretsiz';
+  }
+  .bar .new-product {
+    padding: 6px 9px;
+    font-size: 11px;
+  }
+  .bar .wrap > div {
+    gap: 10px;
+  }
+  .bar .sell {
+    gap: 5px;
+  }
+  .tools {
+    padding-right: 13px;
+  }
+}
+@media (max-width: 375px) {
+  .bar .wrap > span:after {
+    content: '1.000 TL+';
+  }
+}

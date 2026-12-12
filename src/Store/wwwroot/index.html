@@ -13,14 +13,15 @@
     <title>PazarNova • Tupperware Koleksiyonu</title>
     <link rel="icon" href="logo.svg" />
     <link rel="stylesheet" href="style.css" />
-    <link rel="stylesheet" href="workspace.css" />
-    <script type="module" src="shop.js"></script>
+    <link rel="stylesheet" href="workspace.css?v=4" />
+    <script type="module" src="shop.js?v=4"></script>
   </head>
   <body>
     <div class="bar">
       <div class="wrap">
         <span><i data-i="Truck"></i> 1.000 TL ve üzeri siparişlerde ücretsiz kargo</span>
         <div>
+          <a class="new-product" href="#urun"><i data-i="Plus"></i>Ürün ekle</a>
           <a class="sell" href="#satici"><i data-i="Boxes"></i>Satıcı paneli</a
           ><button data-action="orders"><i data-i="Package"></i>Siparişlerim</button
           ><button data-action="help"><i data-i="CircleHelp"></i>Yardım</button>
@@ -49,7 +50,8 @@
             <i data-i="Heart"></i><span>Favorilerim</span><b id="likes" hidden></b>
           </button>
           <button data-action="cart" aria-label="Sepetim">
-            <i data-i="ShoppingBag"></i><span>Sepetim</span><b id="count">0</b>
+            <i data-i="ShoppingBag"></i><span>Sepetim</span
+            ><b id="count" aria-live="polite" aria-atomic="true" hidden></b>
           </button>
         </div>
       </div>

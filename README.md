@@ -8,7 +8,7 @@ Tupperware ürünlerine odaklanan bağımsız bir e-ticaret uygulaması. İlk ka
 
 ## Hesap ve satıcı işlemleri
 
-[Satıcı panelini açın](https://selimnnr.github.io/PazarNova/#satici) ve **Demo profilleri → Satıcı → Ürün ekle** yolunu izleyin. Yüklediğiniz örnek ürünleri yalnızca aynı tarayıcıda görürsünüz.
+[Ürün ekleme formunu açın](https://selimnnr.github.io/PazarNova/#urun) veya üst çubuktaki **+ Ürün ekle** düğmesini kullanın. Demo ziyaretçileri için satıcı profili açılır. Müşteri profilindeyseniz **Satıcı demosunda ürün ekle** seçeneğini kullanın. Yüklediğiniz örnek ürünleri yalnızca aynı tarayıcıda görürsünüz.
 
 [Hesaplar ve bulut kurulumu](docs/accounts.md) sayfasında yerel yönetici yetkisi, satıcı onayı, Supabase, Google ve telefon doğrulama ayarları açıklanmıştır. Sağlayıcı ayarları tamamlanana kadar Google ve SMS düğmeleri devre dışıdır.
 
