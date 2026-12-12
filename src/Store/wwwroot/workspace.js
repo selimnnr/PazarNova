@@ -126,7 +126,11 @@ export function makeWorkspace({ api, demo, icon, money, notice, changed, finishA
               : 'Tekrar hoş geldiniz') +
         '</h2>' +
         shortcut() +
-        (demo ? '<p class="demo-note">Tarayıcı demosu. Deneme adresi ve örnek parola kullanın.</p>' : '') +
+        (demo
+          ? '<p class="demo-note">Tarayıcı demosu. Deneme adresi ve örnek parola kullanın.</p>'
+          : connected && cloudConfig.teamEmailOnly
+            ? '<p class="demo-note">Şu anda yalnızca mağaza ekibine doğrulama ve parola yenileme e-postası gönderilebiliyor.</p>'
+            : '') +
         '<form data-form="' +
         (register ? 'register' : 'login') +
         '">' +
@@ -218,7 +222,7 @@ export function makeWorkspace({ api, demo, icon, money, notice, changed, finishA
         '</p>' +
         (sms ? link('telefon', me.phone ? 'Telefonu değiştir' : 'Telefonu doğrula') : '') +
         (connected ? link('yeni-sifre', 'Parolayı değiştir', 'link full') : '') +
-        (!demo && !connected ? '<small>Hesap kimliği · ' + esc(me.id) + '</small>' : '') +
+        (!demo ? '<small>Hesap kimliği · ' + esc(me.id) + '</small>' : '') +
         '</div>' +
         (me.role === 'customer'
           ? '<div class="paper promo"><h3>PazarNova’da satış yapın</h3>' +
@@ -511,7 +515,7 @@ export function makeWorkspace({ api, demo, icon, money, notice, changed, finishA
       if (cmd === 'register' || cmd === 'login') {
         const result = await api(cmd, data)
         if (result?.confirm) {
-          form.innerHTML = '<p class="hint">E-postanıza gönderilen bağlantıyla hesabınızı doğrulayın.</p>'
+          form.innerHTML = '<p class="hint">E-postanıza gelen bağlantıyı bu tarayıcıda açarak hesabınızı doğrulayın.</p>'
           return
         }
         if (cmd === 'register' && !demo && !connected) await api('profile', { name: data.name })

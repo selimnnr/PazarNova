@@ -1,10 +1,7 @@
-import { connected, initCloud, cloudApi } from './cloud.js'
+import { connected, demo, initCloud, cloudApi } from './cloud.js'
 import { demoApi } from './demo.js'
-import { makeWorkspace } from './workspace.js?v=4'
+import { makeWorkspace } from './workspace.js?v=5'
 const $ = (s) => document.querySelector(s)
-const demo =
-  !connected &&
-  (location.hostname.endsWith('.github.io') || document.documentElement.hasAttribute('data-demo'))
 const icon = (name) => '<svg class="icon" aria-hidden="true"><use href="icons.svg#' + name + '"/></svg>'
 document.querySelectorAll('[data-i]').forEach((el) => (el.outerHTML = icon(el.dataset.i)))
 const esc = (s) =>
@@ -345,7 +342,7 @@ function details(p) {
         p.stock ? '' : 'disabled',
       ) +
       button('like:' + p.id, icon('Heart'), 'circle') +
-      '</div><p class="fine">Demo fiyatı' +
+      '</div><p class="fine">Örnek fiyat' +
       (p.source
         ? ' · Puan ve fotoğraflar <a href="' +
           esc(p.source) +
@@ -529,7 +526,7 @@ function checkout() {
         .map((i) => '<p>' + i.quantity + ' × ' + label(byId(i.id)) + '</p>')
         .join('') +
       totals().html +
-      button('place', 'Demo siparişi tamamla', 'primary full') +
+      button('place', 'Deneme siparişini tamamla', 'primary full') +
       button('cart', 'Sepete dön', 'link full'),
   )
 }
@@ -754,7 +751,7 @@ document.addEventListener('click', (e) => {
       case 'help':
         openPanel(
           'Yardım ve kaynaklar',
-          '<h3>Mağaza nasıl çalışıyor?</h3><p>PazarNova bağımsız bir demo mağazadır. Gerçek ödeme, teslimat veya iade yapılmaz. Deneme siparişinizi Siparişlerim bölümünden iptal edebilirsiniz.</p><h3>Kargo ne kadar?</h3><p>1.000 TL altındaki deneme siparişlerinde 49,90 TL kargo hesaplanır.</p><h3>Ürün bilgileri</h3><p>Çok satanlar listesi 12 Aralık 2026 tarihinde <a href="https://satisanaliz.com/araclar/marka/tupperware" target="_blank" rel="noreferrer">SatışAnaliz</a> üzerinden alınan üç günlük Trendyol tahminlerine dayanır. Fiyat, görsel ve puanlar için ürün detayındaki kaynak bağlantısına bakabilirsiniz.</p><p>Sepet ve favoriler bu tarayıcıya kaydedilir.</p>',
+          '<h3>Mağaza nasıl çalışıyor?</h3><p>PazarNova bağımsız bir Tupperware mağazasıdır. Gerçek ödeme, teslimat veya iade yapılmaz. Deneme siparişinizi Siparişlerim bölümünden iptal edebilirsiniz.</p><h3>Kargo ne kadar?</h3><p>1.000 TL altındaki deneme siparişlerinde 49,90 TL kargo hesaplanır.</p><h3>Ürün bilgileri</h3><p>Çok satanlar listesi 12 Aralık 2026 tarihinde <a href="https://satisanaliz.com/araclar/marka/tupperware" target="_blank" rel="noreferrer">SatışAnaliz</a> üzerinden alınan üç günlük Trendyol tahminlerine dayanır. Fiyat, görsel ve puanlar için ürün detayındaki kaynak bağlantısına bakabilirsiniz.</p><p>Sepet ve favoriler bu tarayıcıya kaydedilir.</p>',
         )
         break
     }
@@ -781,7 +778,9 @@ async function refresh() {
 }
 let localPhotos = false
 try {
+  if (demo) $('#store-mode').textContent = 'Tarayıcı demosu'
   await initCloud()
+  if (connected) $('#store-mode').textContent = 'Supabase bağlantılı mağaza'
   const current = await api('me')
   cart = loadCart('cart')
   setIdentity(current)

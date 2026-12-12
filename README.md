@@ -8,7 +8,7 @@ Tupperware ürünlerine odaklanan bağımsız bir e-ticaret uygulaması. İlk ka
 
 ## Hesap ve satıcı işlemleri
 
-[Ürün ekleme formunu açın](https://selimnnr.github.io/PazarNova/#urun) veya üst çubuktaki **+ Ürün ekle** düğmesini kullanın. Demo ziyaretçileri için satıcı profili açılır. Müşteri profilindeyseniz **Satıcı demosunda ürün ekle** seçeneğini kullanın. Yüklediğiniz örnek ürünleri yalnızca aynı tarayıcıda görürsünüz.
+[Mağazaya üye olun](http://127.0.0.1:5080/#kayit) ve e-postanızı aynı tarayıcıda doğrulayın. [Satıcı panelinden](http://127.0.0.1:5080/#satici) mağaza adıyla başvuru yapın. Onaylanan satıcılar ve yöneticiler üst çubuktaki [Ürün ekle](http://127.0.0.1:5080/#urun) düğmesiyle ürünlerini yönetebilir.
 
 [Hesaplar ve bulut kurulumu](docs/accounts.md) sayfasında yerel yönetici yetkisi, satıcı onayı, Supabase, Google ve telefon doğrulama ayarları açıklanmıştır. Sağlayıcı ayarları tamamlanana kadar Google ve SMS düğmeleri devre dışıdır.
 
@@ -20,9 +20,9 @@ Tupperware ürünlerine odaklanan bağımsız bir e-ticaret uygulaması. İlk ka
 dotnet run --project src/Store --urls http://127.0.0.1:5080
 ```
 
-[Mağazayı açın](http://127.0.0.1:5080). Yerel sürümde deneme hesabı oluşturun. Gerçek kişisel veri girmeyin. SQLite veritabanı ilk çalıştırmada `src/Store/data` içinde oluşturulur. Katalog, tablo boşken `src/Store/wwwroot/catalog.json` dosyasından yüklenir. Mevcut veritabanındaki fiyat ve stoklar kendiliğinden değişmez.
+[Mağazayı açın](http://127.0.0.1:5080). Vitrin Supabase Free üzerinden kalıcı hesap, katalog, satıcı görselleri ve deneme siparişleri kullanır. Doğrulama e-postaları özel SMTP kurulana kadar proje ekibiyle sınırlıdır. Bağımsız bir kopya için çalıştırmadan önce [kendi projenizi bağlayın](docs/accounts.md#supabase-free-bağlantısı). Bulut adresi ve genel anahtar boşken yerel ASP.NET Core API ve SQLite kullanılır.
 
-Bulut ayarları boşken GitHub Pages sürümü tarayıcı demosunu kullanır. Ürünleri JSON dosyasından okur. Oturum açmadan çalışan bu sürüm siparişleri yalnızca tarayıcıya kaydeder. GitHub Pages sunucusunda ASP.NET Core çalışmaz. GitHub kopyasında görseller dış kaynaktan yüklenir. Yerel fotoğraf arşivi Git ve Docker kapsamı dışındadır.
+[GitHub Pages kullanım sınırları](https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits) nedeniyle GitHub Pages sürümü yalnızca tarayıcı demosudur. Ürünleri JSON dosyasından okur. Oturum açmadan çalışan bu sürüm siparişleri yalnızca tarayıcıya kaydeder. GitHub Pages sunucusunda ASP.NET Core çalışmaz. GitHub kopyasında görseller dış kaynaktan yüklenir. Yerel fotoğraf arşivi Git ve Docker kapsamı dışındadır.
 
 ## Mimari
 
@@ -69,7 +69,7 @@ GitHub Actions, Linux üzerinde .NET testlerini çalıştırır. Ardından Docke
 - API uçları arasında `/api/products?q=siyah`, `/api/orders/`, `/health`, `/feed.xml` ve `/sitemap.xml` bulunur.
 - Siparişler oturum gerektirir. POST istekleri için `X-PazarNova` başlığının değeri `1` olmalıdır.
 - `PublicUrl` ayarı ürün bağlantılarının kök adresidir. Deneme ortamı arama motorlarına kapalıdır.
-- Vitrini güncellemek için doğrulanmış `main` dalında `git subtree push --prefix=src/Store/wwwroot origin gh-pages` çalıştırılır. Yalnızca izlenen statik dosyalar aktarılır.
+- Yalnızca GitHub demosunu güncellemek için doğrulanmış `main` dalında `git subtree push --prefix=src/Store/wwwroot origin gh-pages` çalıştırılır. Yalnızca izlenen statik dosyalar aktarılır.
 
 ## Ticari açılış öncesi
 

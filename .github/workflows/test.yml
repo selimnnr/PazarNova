@@ -12,6 +12,10 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --test tests/connect.test.mjs
       - run: dotnet test -c Release
       - name: Check distributed order processing
         run: |

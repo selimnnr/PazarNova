@@ -1,5 +1,6 @@
 import { cloudConfig as config } from './cloud-config.js'
-export const connected = Boolean(config.url && config.publishableKey)
+export const demo = location.hostname.endsWith('.github.io') || document.documentElement.hasAttribute('data-demo')
+export const connected = !demo && Boolean(config.url || config.publishableKey)
 const origin = location.origin + location.pathname
 const fields =
   'id,name,description,volume,color,category,price,stock,active,images,source,rating,reviews,zoom'
@@ -7,6 +8,7 @@ let db
 const check = ({ data, error }) => {
   if (error) {
     const messages = {
+      email_address_not_authorized: 'Şu anda yalnızca mağaza ekibinin e-posta adreslerine doğrulama gönderilebiliyor.',
       invalid_credentials: 'Giriş bilgilerini kontrol edin.',
       email_not_confirmed: 'Giriş için e-postanızı doğrulayın.',
       otp_expired: 'Kod geçersiz veya süresi dolmuş.',
@@ -29,7 +31,7 @@ export async function initCloud() {
   if (!connected) return
   if (
     !/^https:\/\/[a-z0-9]+\.supabase\.co$/.test(config.url) ||
-    !config.publishableKey.startsWith('sb_publishable_')
+    !config.publishableKey?.startsWith('sb_publishable_')
   )
     throw Error('Bulut yapılandırması geçersiz.')
   const { supabase } = await import('./vendor/supabase-2.120.0.js')
