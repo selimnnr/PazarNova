@@ -117,7 +117,13 @@ export function makeWorkspace({ api, demo, icon, money, notice, changed, finishA
         link('kayit', 'Üye ol', register ? 'selected' : '') +
         '</div>' +
         '<h2>' +
-        (register ? 'Hesap oluştur' : next === 'satici' ? 'Satıcı girişi' : 'Tekrar hoş geldiniz') +
+        (register
+          ? 'Hesap oluştur'
+          : next === 'urun'
+            ? 'Ürün eklemek için giriş yapın'
+            : next === 'satici'
+              ? 'Satıcı girişi'
+              : 'Tekrar hoş geldiniz') +
         '</h2>' +
         shortcut() +
         (demo ? '<p class="demo-note">Tarayıcı demosu. Deneme adresi ve örnek parola kullanın.</p>' : '') +
@@ -172,6 +178,7 @@ export function makeWorkspace({ api, demo, icon, money, notice, changed, finishA
       ['favoriler', 'Heart', 'Favorilerim'],
       ['satici', 'Boxes', 'Satıcı paneli'],
     ]
+    if (['seller', 'admin'].includes(me.role)) links.push(['urun', 'Plus', 'Ürün ekle'])
     if (me.role === 'admin') links.push(['yonetim', 'ShieldCheck', 'Başvurular'])
     root.innerHTML =
       '<div class="dash"><aside><div class="identity"><b>' +
@@ -182,11 +189,7 @@ export function makeWorkspace({ api, demo, icon, money, notice, changed, finishA
       roles[me.role] +
       '</small></div></div>' +
       '<div class="sidenav">' +
-      links
-        .map(([k, i, t]) =>
-          link(k, icon(i) + t, page === k || (page === 'urun' && k === 'satici') ? 'selected' : ''),
-        )
-        .join('') +
+      links.map(([k, i, t]) => link(k, icon(i) + t, page === k ? 'selected' : '')).join('') +
       btn('logout', icon('LogOut') + 'Çıkış yap', '') +
       '</div>' +
       shortcut() +
@@ -301,7 +304,8 @@ export function makeWorkspace({ api, demo, icon, money, notice, changed, finishA
   function editor(p) {
     const id = p?.id || 0
     frame(
-      title(id ? 'Ürünü düzenle' : 'Yeni ürün', link('satici', 'Panele dön')) +
+      title(id ? 'Ürünü düzenle' : 'Ürün ekle', link('satici', 'Panele dön')) +
+        (demo ? '<p class="demo-note">Satıcı demosu · Ürünler yalnızca bu tarayıcıya kaydedilir.</p>' : '') +
         '<form class="paper edit" data-form="product" data-id="' +
         id +
         '"><label class="upload"><span>Ürün fotoğrafı</span><div id="preview">' +
@@ -379,6 +383,11 @@ export function makeWorkspace({ api, demo, icon, money, notice, changed, finishA
         (hash === 'yeni-sifre' && me.email && connected)
       )
         return auth(hash)
+      if (demo && !me.email && hash === 'urun' && !id) {
+        // The public sandbox has a built-in seller. Real accounts still require approval.
+        await api('demo', { id: 'seller' })
+        return signedIn('urun')
+      }
       if (!me.email) {
         if (['satici', 'urun', 'yonetim'].includes(hash)) next = hash
         return auth(hash === 'kayit' ? 'kayit' : 'giris')
@@ -405,7 +414,18 @@ export function makeWorkspace({ api, demo, icon, money, notice, changed, finishA
             '</div>',
         )
       } else if (hash === 'satici' || hash === 'urun') {
-        if (!['seller', 'admin'].includes(me.role)) return sellerStart()
+        if (!['seller', 'admin'].includes(me.role)) {
+          sellerStart()
+          if (demo && hash === 'urun') {
+            $('.workarea').insertAdjacentHTML(
+              'afterbegin',
+              '<div class="paper promo"><h3>Ürün eklemek için satıcı profiline geçin</h3><p>Deneme ürünleri yalnızca bu tarayıcıya kaydedilir.</p>' +
+                btn('demo:add', icon('Plus') + 'Satıcı demosunda ürün ekle', 'primary') +
+                '</div>',
+            )
+          }
+          return
+        }
         inventory = await api('inventory')
         if (current !== version) return
         if (hash === 'urun' && (!id || inventory.some((p) => p.id === +id)))
@@ -455,6 +475,10 @@ export function makeWorkspace({ api, demo, icon, money, notice, changed, finishA
         return location.replace(location.pathname)
       }
       if (cmd === 'demo') {
+        if (arg === 'add') {
+          await api('demo', { id: 'seller' })
+          return signedIn('urun')
+        }
         await api('demo', { id: arg })
         return signedIn({ seller: 'satici', buyer: 'hesabim', admin: 'yonetim' }[arg])
       }

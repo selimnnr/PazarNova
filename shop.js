@@ -1,6 +1,6 @@
 import { connected, initCloud, cloudApi } from './cloud.js'
 import { demoApi } from './demo.js'
-import { makeWorkspace } from './workspace.js'
+import { makeWorkspace } from './workspace.js?v=4'
 const $ = (s) => document.querySelector(s)
 const demo =
   !connected &&
@@ -51,7 +51,7 @@ const nav = [
 ]
 const panel = $('#panel')
 let products = [],
-  cart = read('cart', {}),
+  cart = {},
   likes = read('likes', []),
   email = null,
   slide = 0,
@@ -97,10 +97,19 @@ async function api(path, data) {
   }
   return json
 }
+const cartSize = () => Object.values(cart).reduce((sum, qty) => sum + qty, 0)
+function updateBadge() {
+  const total = cartSize()
+  const badge = $('#count')
+  badge.textContent = String(total)
+  badge.hidden = false
+  badge.classList.toggle('has-items', total > 0)
+  $('[data-action="cart"]').setAttribute('aria-label', 'Sepetim, ' + total + ' ürün')
+}
+
+// Rendering a catalog must never overwrite another tab's newer cart.
 function sync() {
-  save(scoped('cart'), cart)
-  save(scoped('likes'), likes)
-  $('#count').textContent = Object.values(cart).reduce((a, b) => a + b, 0)
+  updateBadge()
   $('#likes').textContent = likes.length
   $('#likes').hidden = !likes.length
   document.querySelectorAll('[data-action^="like:"]').forEach((b) => {
@@ -371,9 +380,10 @@ function totals() {
   }
 }
 function basket() {
+  if (location.search.includes('urun=')) history.replaceState(null, '', location.pathname + location.hash)
   const t = totals()
   openPanel(
-    'Sepetim (' + $('#count').textContent + ')',
+    'Sepetim (' + cartSize() + ')',
     !items().length
       ? '<div class="empty">' +
           icon('ShoppingBag') +
@@ -413,7 +423,43 @@ function basket() {
           button('close', 'Alışverişe devam et', 'link full'),
   )
 }
+function loadCart(key) {
+  const raw = read(key, {})
+  const result = {}
+  for (const [id, value] of Object.entries(raw)) {
+    const qty = Number(value)
+    if (!/^[1-9]\d*$/.test(id) || !Number.isSafeInteger(qty) || qty <= 0) continue
+    if (!products.length || byId(id)) result[id] = Math.min(qty, 10)
+  }
+  return result
+}
+let cartInMemory = false
+function persistCart() {
+  updateBadge()
+  try {
+    save(scoped('cart'), cart)
+    cartInMemory = false
+    save(scoped('request'), null)
+  } catch {
+    cartInMemory = true
+    notice('Sepet bu sekmede güncellendi. Tarayıcıya kaydedilemedi.')
+  }
+}
+function restoreCart() {
+  if (cartInMemory) return
+  const saved = loadCart(scoped('cart'))
+  if (JSON.stringify(saved) === JSON.stringify(cart)) return
+  cart = saved
+  updateBadge()
+  if (
+    panel.open &&
+    panel.querySelector('[data-action="checkout"],[data-action="place"],.empty [data-action="list:0"]')
+  ) {
+    basket()
+  }
+}
 function change(id, n) {
+  restoreCart()
   const qty = (cart[id] || 0) + n
   if (qty > Math.min(10, byId(id).stock))
     return panel.open
@@ -421,8 +467,7 @@ function change(id, n) {
       : notice('Adet sınırına ulaştınız.')
   if (qty <= 0) delete cart[id]
   else cart[id] = qty
-  save(scoped('request'), null)
-  sync()
+  persistCart()
   basket()
 }
 let userId = ''
@@ -434,10 +479,16 @@ function setIdentity(account) {
   if (before === userId) return
   const guestCart = !before ? cart : {},
     guestLikes = !before ? likes : []
-  cart = { ...read(scoped('cart'), {}), ...guestCart }
+  cart = loadCart(scoped('cart'))
+  cartInMemory = false
+  for (const [id, qty] of Object.entries(guestCart)) {
+    cart[id] = Math.min(10, (cart[id] || 0) + qty)
+  }
   likes = [...new Set([...read(scoped('likes'), []), ...guestLikes])]
-  if (!before) {
-    save('cart', {})
+  if (!before && (Object.keys(guestCart).length || guestLikes.length)) {
+    persistCart()
+    if (!cartInMemory) save('cart', {})
+    save(scoped('likes'), likes)
     save('likes', [])
   }
   sync()
@@ -496,8 +547,7 @@ async function place() {
       ])
   } else await api('orders/', { id, items: lines })
   cart = {}
-  sync()
-  save(scoped('request'), null)
+  persistCart()
   openPanel(
     'Sipariş alındı',
     '<div class="empty">' +
@@ -649,10 +699,12 @@ document.addEventListener('click', (e) => {
         break
       case 'like':
         likes = likes.includes(id) ? likes.filter((x) => x !== id) : [...likes, id]
+        save(scoped('likes'), likes)
         sync()
         if (filter === 6) render()
         break
       case 'cart':
+        restoreCart()
         basket()
         break
       case 'add':
@@ -720,18 +772,38 @@ async function refresh() {
   }))
   shown = matches(term)
   likes = likes.filter((id) => byId(id))
-  for (let id of Object.keys(cart)) if (!byId(id)) delete cart[id]
+  const missing = Object.keys(cart).filter((id) => !byId(id))
+  if (missing.length) {
+    for (const id of missing) delete cart[id]
+    persistCart()
+  }
   render()
 }
 let localPhotos = false
 try {
   await initCloud()
   const current = await api('me')
+  cart = loadCart('cart')
   setIdentity(current)
   workspace.update(current)
+  updateBadge()
   if (!demo && !connected) localPhotos = (await fetch('photos/1-0.jpg', { method: 'HEAD' })).ok
   await refresh()
+  window.addEventListener('storage', (event) => {
+    if (demo && event.key === 'pn.demo.user') {
+      // Don't keep the previous profile's cart or permissions visible after a switch.
+      if (event.newValue === null || event.newValue === 'null') location.replace(location.pathname)
+      else location.reload()
+    } else if (event.key === 'pn.' + scoped('cart') || event.key === null) {
+      restoreCart()
+    }
+  })
+  window.addEventListener('pageshow', restoreCart)
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) restoreCart()
+  })
   let product = byId(new URLSearchParams(location.search).get('urun'))
+  restoreCart()
   if (location.hash) await workspace.route()
   else if (product) details(product)
 } catch (err) {
