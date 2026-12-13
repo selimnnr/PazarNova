@@ -1,7 +1,8 @@
 import { cloudConfig } from './cloud-config.js'
 import { connected, signInMethods } from './cloud.js'
 
-const roles = { customer: 'Müşteri', seller: 'Satıcı', pending: 'Onay bekliyor', admin: 'Yönetici' }
+import { roles, staffLinks, management } from './management.js'
+const operator = (role) => ['admin', 'super_admin'].includes(role)
 const categories = ['Suluk & Matara', 'Saklama Kapları', 'Hazırlık', 'Beslenme Kutuları']
 const Google =
   '<svg width="19" height="19" viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.25h5.92a5.05 5.05 0 0 1-2.2 3.32v2.75h3.55c2.08-1.92 3.29-4.74 3.29-8.07z"/><path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.27-2.68l-3.55-2.75c-.99.66-2.25 1.06-3.72 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84A11 11 0 0 0 12 23z"/><path fill="#FBBC05" d="M5.84 14.1a6.69 6.69 0 0 1 0-4.2V7.06H2.18a11 11 0 0 0 0 9.88z"/><path fill="#EA4335" d="M12 5.37c1.62 0 3.06.56 4.21 1.64l3.15-3.15A10.55 10.55 0 0 0 12 1a11 11 0 0 0-9.82 6.06L5.84 9.9A6.55 6.55 0 0 1 12 5.37z"/></svg>'
@@ -178,8 +179,9 @@ export function makeWorkspace({ api, demo, icon, money, notice, changed, finishA
       ['favoriler', 'Heart', 'Favorilerim'],
       ['satici', 'Boxes', 'Satıcı paneli'],
     ]
-    if (['seller', 'admin'].includes(me.role)) links.push(['urun', 'Plus', 'Ürün ekle'])
-    if (me.role === 'admin') links.push(['yonetim', 'ShieldCheck', 'Başvurular'])
+    if (['seller', 'admin', 'super_admin'].includes(me.role)) links.push(['urun', 'Plus', 'Ürün ekle'])
+    if (operator(me.role)) links.push(['yonetim', 'ShieldCheck', 'Başvurular'])
+    if (connected) links.push(...staffLinks(me.role))
     root.innerHTML =
       '<div class="dash"><aside><div class="identity"><b>' +
       esc((me.name || me.email).slice(0, 1).toLocaleUpperCase('tr')) +
@@ -355,6 +357,7 @@ export function makeWorkspace({ api, demo, icon, money, notice, changed, finishA
     const current = ++version
     const [hash, id] = location.hash.slice(1).split('/')
     page = hash
+    root.replaceChildren()
     if (!hash) {
       root.hidden = true
       $('main').hidden = false
@@ -391,11 +394,34 @@ export function makeWorkspace({ api, demo, icon, money, notice, changed, finishA
         await api('demo', { id: 'seller' })
         return signedIn('urun')
       }
+      if (me.suspended) {
+        root.innerHTML =
+          '<div class="paper"><h2>Hesap askıya alındı</h2><p>Mağaza yöneticisiyle iletişime geçin.</p>' +
+          btn('logout', 'Çıkış yap') +
+          '</div>'
+        return
+      }
       if (!me.email) {
-        if (['satici', 'urun', 'yonetim'].includes(hash)) next = hash
+        if (['satici', 'urun', 'yonetim', 'kullanicilar', 'depo', 'muhasebe', 'destek'].includes(hash))
+          next = hash
         return auth(hash === 'kayit' ? 'kayit' : 'giris')
       }
-      if (hash === 'yonetim' && me.role === 'admin') {
+      if (connected && ['kullanicilar', 'depo', 'muhasebe', 'destek'].includes(hash)) {
+        if (!staffLinks(me.role).some(([key]) => key === hash))
+          return frame('<div class="paper">Bu bölüm için yetkiniz yok.</div>')
+        return await management({
+          hash,
+          api,
+          frame,
+          esc,
+          title,
+          notice,
+          money,
+          changed,
+          active: () => current === version,
+        })
+      }
+      if (hash === 'yonetim' && operator(me.role)) {
         const applications = await api('applications')
         if (current !== version) return
         frame(
@@ -417,7 +443,7 @@ export function makeWorkspace({ api, demo, icon, money, notice, changed, finishA
             '</div>',
         )
       } else if (hash === 'satici' || hash === 'urun') {
-        if (!['seller', 'admin'].includes(me.role)) {
+        if (!['seller', 'admin', 'super_admin'].includes(me.role)) {
           sellerStart()
           if (demo && hash === 'urun') {
             $('.workarea').insertAdjacentHTML(
@@ -436,6 +462,7 @@ export function makeWorkspace({ api, demo, icon, money, notice, changed, finishA
         else inventoryPage()
       } else profile()
     } catch (err) {
+      if (current !== version) return
       root.innerHTML = '<div class="paper">' + esc(err.message) + ' ' + link('', 'Ana sayfa') + '</div>'
     }
   }
@@ -451,6 +478,7 @@ export function makeWorkspace({ api, demo, icon, money, notice, changed, finishA
     const account = await api('me')
     update(account)
     if (!account.email) throw Error('Oturum açılamadı. E-postanızı kontrol edin.')
+    if (account.suspended) return go('hesabim')
     const target = dest || next || 'hesabim'
     next = ''
     if (!finishAuth(account)) go(target)

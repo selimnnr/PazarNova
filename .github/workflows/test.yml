@@ -30,4 +30,7 @@ jobs:
           docker compose cp tests/postgres/owner.sql db:/tmp/tests/postgres/owner.sql
           docker compose cp supabase/002_owner.sql db:/tmp/supabase/002_owner.sql
           docker compose exec -T db psql -U store -d pn_policy_test -v ON_ERROR_STOP=1 -f /tmp/tests/postgres/owner.sql
+          docker compose cp tests/postgres/access.sql db:/tmp/tests/postgres/access.sql
+          docker compose cp supabase/003_access.sql db:/tmp/supabase/003_access.sql
+          docker compose exec -T db psql -U store -d pn_policy_test -v ON_ERROR_STOP=1 -f /tmp/tests/postgres/access.sql
           bash tests/smoke.sh || { docker compose logs --tail 50 store reports; exit 1; }

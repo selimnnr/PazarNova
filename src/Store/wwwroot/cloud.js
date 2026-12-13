@@ -133,9 +133,12 @@ export async function cloudApi(path, data) {
       await auth.verifyOtp({ phone: data.phone, token: data.token, type: u ? 'phone_change' : 'sms' }),
     )
   if (!u) throw Error('Lütfen yeniden giriş yapın.')
+  if (['users', 'manage', 'operations', 'operate'].includes(path)) return rpc(path, data || {})
   if (path === 'profile') return rpc('profile', { display_name: data.name, shop_name: data.shop ?? null })
   if (path === 'applications')
-    return check(await db.from('pn_profiles').select('id,name,shop').eq('role', 'pending'))
+    return check(
+      await db.from('pn_profiles').select('id,name,shop').eq('role', 'pending').eq('suspended', false),
+    )
   if (path.startsWith('applications/'))
     return rpc('decide', { applicant: path.split('/')[1], approve: data.approve })
   if (path === 'inventory') {

@@ -77,3 +77,21 @@ on conflict(id) do update set role='admin';
 8. Aynı tarayıcıdan profil, yeni ürün, sipariş ve iptal akışlarını doğrulayın. Oturum açmamış başka bir tarayıcıdan yayınlanmış ürünü kontrol edin. `node tests/cloud-storefront.cjs` komutu Edge ve playwright-core ile yerel vitrinde iki ekran boyutunda katalog, sepet, giriş koruması ve üyelik sayfasını denetler.
 
 Depodaki Supabase istemcisi, @supabase/supabase-js 2.120.0 UMD dağıtımının sonuna ES modülü dışa aktarımı eklenerek hazırlanmıştır. Lisansı istemci dosyasının yanındadır. Test veritabanı Supabase'in kimlik ve depolama şemalarını taklit eder. Bu testler gerçek e-posta, Google veya SMS sağlayıcısının başarılı teslimatını doğrulamaz.
+
+## Super Admin ve ekip rolleri
+
+Supabase mağazasında [003_access.sql](../supabase/003_access.sql) geçişini yalnızca bir kez uygulayın. Önce mağazanın sahibine ait doğrulanmış yönetici UUID'sini kontrol edin. SQL Editor'da tek işlem içinde `begin;`, `set local pn.owner_id='DOĞRULANMIŞ-YÖNETİCİ-UUID';`, dosya içeriği ve `commit;` satırlarını sırayla çalıştırın. Bu geçişten sonra ilk yönetici kurulumuna dönmeyin. Test veritabanındaki senaryolar için [access.sql](../tests/postgres/access.sql) sadece izole ortamda çalışır.
+
+| Rol | Erişim |
+| --- | --- |
+| Super Admin | Hesabım → Kullanıcılar üzerinden tüm mağaza hesapları, rol değişikliği, askıya alma ve yeniden etkinleştirme. Tüm ekip ekranları. |
+| Yönetici | Ürünler, satıcı başvuruları, depo, muhasebe ve destek. Kullanıcı yönetimi yoktur. |
+| Satıcı | Kendi ürünleri ve stokları |
+| Depo personeli | Yayındaki ürünlerin stok sayıları, paketleme durumu |
+| Muhasebe | Günlük sipariş sayısı, iptaller, kargo ve toplam tutarlar |
+| Müşteri temsilcisi | Sipariş durumları ve sipariş başına bir iç destek notu |
+| Müşteri | Kendi profili, siparişleri ve satıcı başvurusu |
+
+Onay bekleyen başvuru ayrı bir durumdur. **Başvurular** ekranından onaylayın veya reddedin. Askıya alma, mağaza işlemlerini veritabanı düzeyinde kısıtlar. Kullanıcı Supabase kimliğini korur ve herkese açık kataloğu görmeye devam eder. Sites görüntüleme izni mağaza rolünden ayrıdır. Test hesapları aynı veritabanını kullanır. **Kullanıcılar → Test hesapları** filtresinden bulunabilir. Yetki işlemleri özel şemada kaydedilir.
+
+`node tests/management.cjs` komutu Edge ve playwright-core ile yerel mağazanın yönetim ekranını örnek verilerle sınar. Kullanıcı bilgilerini ve test parolalarını depoya eklemeyin.
