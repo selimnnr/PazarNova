@@ -2,7 +2,5 @@
 export const cloudConfig = {
   "url": "https://sticnezmqdvhgsvjbmrz.supabase.co",
   "publishableKey": "sb_publishable_tuVsEZUiY07TxYU6-TLsPg_K9uddnB_",
-  "teamEmailOnly": true,
-  "google": false,
-  "phone": false
+  "teamEmailOnly": true
 }

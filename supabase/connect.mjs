@@ -136,8 +136,6 @@ export async function connect(token, ref, site = local, log = console.log) {
     url,
     publishableKey: key,
     teamEmailOnly: !auth.smtp_host,
-    google: settings.external.google === true,
-    phone: settings.external.phone === true && !auth.sms_autoconfirm,
   }
 }
 

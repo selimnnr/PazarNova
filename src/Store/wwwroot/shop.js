@@ -1,6 +1,6 @@
 import { connected, demo, initCloud, cloudApi } from './cloud.js'
 import { demoApi } from './demo.js'
-import { makeWorkspace } from './workspace.js?v=5'
+import { makeWorkspace } from './workspace.js?v=6'
 const $ = (s) => document.querySelector(s)
 const icon = (name) => '<svg class="icon" aria-hidden="true"><use href="icons.svg#' + name + '"/></svg>'
 document.querySelectorAll('[data-i]').forEach((el) => (el.outerHTML = icon(el.dataset.i)))

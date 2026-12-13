@@ -10,7 +10,7 @@ Tupperware ürünlerine odaklanan bağımsız bir e-ticaret uygulaması. İlk ka
 
 [Mağazaya üye olun](http://127.0.0.1:5080/#kayit) ve e-postanızı aynı tarayıcıda doğrulayın. [Satıcı panelinden](http://127.0.0.1:5080/#satici) mağaza adıyla başvuru yapın. Onaylanan satıcılar ve yöneticiler üst çubuktaki [Ürün ekle](http://127.0.0.1:5080/#urun) düğmesiyle ürünlerini yönetebilir.
 
-[Hesaplar ve bulut kurulumu](docs/accounts.md) sayfasında yerel yönetici yetkisi, satıcı onayı, Supabase, Google ve telefon doğrulama ayarları açıklanmıştır. Sağlayıcı ayarları tamamlanana kadar Google ve SMS düğmeleri devre dışıdır.
+[Hesaplar ve bulut kurulumu](docs/accounts.md) sayfasında yerel yönetici yetkisi, satıcı onayı, Supabase, Google ve telefon doğrulama ayarları açıklanmıştır. Vitrin yalnızca Supabase üzerinde etkin giriş yöntemlerini gösterir. E-posta veya Google ile üyelikte telefon gerekmez.
 
 ## Bilgisayarda çalıştırma
 

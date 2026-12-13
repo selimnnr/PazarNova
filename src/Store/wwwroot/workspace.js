@@ -1,5 +1,5 @@
 import { cloudConfig } from './cloud-config.js'
-import { connected } from './cloud.js'
+import { connected, signInMethods } from './cloud.js'
 
 const roles = { customer: 'Müşteri', seller: 'Satıcı', pending: 'Onay bekliyor', admin: 'Yönetici' }
 const categories = ['Suluk & Matara', 'Saklama Kapları', 'Hazırlık', 'Beslenme Kutuları']
@@ -56,8 +56,8 @@ export function makeWorkspace({ api, demo, icon, money, notice, changed, finishA
     next = '',
     page = '',
     version = 0
-  const sms = connected && cloudConfig.phone
-  const google = connected && cloudConfig.google
+  let sms = false,
+    google = false
   const shortcut = () =>
     demo
       ? '<div class="examples"><b>Demo profilleri</b><div>' +
@@ -82,7 +82,7 @@ export function makeWorkspace({ api, demo, icon, money, notice, changed, finishA
     let body = ''
     if (kind === 'telefon') {
       body =
-        '<h2>Telefon doğrulama</h2><p>Telefonunuza gelecek tek kullanımlık kodu girin.</p><form data-form="sms">' +
+        '<h2>Telefon doğrulama</h2><p>Telefonla giriş için numaranızı yazın. SMS ile tek kullanımlık kod göndereceğiz.</p><form data-form="sms">' +
         input('Telefon numarası', 'phone', phone || '+90', 'type="tel" autocomplete="tel" maxlength="18"') +
         submit('Kod gönder') +
         '</form>'
@@ -146,14 +146,10 @@ export function makeWorkspace({ api, demo, icon, money, notice, changed, finishA
             )) +
         (!register && connected ? link('sifremi-unuttum', 'Parolamı unuttum') : '') +
         submit(register ? 'Üye ol' : 'Giriş yap') +
-        '</form><div class="divider">veya</div>' +
-        btn('google', Google + 'Google ile devam et', 'outline full', google ? '' : 'disabled') +
-        btn('phone', icon('ShieldCheck') + 'Telefonla devam et', 'outline full', sms ? '' : 'disabled') +
-        (!google || !sms
-          ? '<p class="muted">' +
-            (!google && !sms ? 'Google ve SMS' : !sms ? 'SMS' : 'Google') +
-            ' bağlantısı bu ortamda yapılandırılmadı.</p>'
-          : '')
+        '</form>' +
+        (google || sms ? '<div class="divider">veya</div>' : '') +
+        (google ? btn('google', Google + 'Google ile devam et', 'outline full') : '') +
+        (sms ? btn('phone', icon('ShieldCheck') + 'Telefonla devam et', 'outline full') : '')
     }
     root.innerHTML =
       '<div class="access"><section class="intro"><span>' +
@@ -377,8 +373,11 @@ export function makeWorkspace({ api, demo, icon, money, notice, changed, finishA
     window.scrollTo(0, 0)
     root.innerHTML = '<p>Hesap yükleniyor…</p>' + error
     try {
-      me = await api('me')
+      const [account, methods] = await Promise.all([api('me'), signInMethods()])
       if (current !== version) return
+      me = account
+      google = methods.google
+      sms = methods.sms
       update(me)
       if (
         (hash === 'telefon' && sms) ||
@@ -515,7 +514,8 @@ export function makeWorkspace({ api, demo, icon, money, notice, changed, finishA
       if (cmd === 'register' || cmd === 'login') {
         const result = await api(cmd, data)
         if (result?.confirm) {
-          form.innerHTML = '<p class="hint">E-postanıza gelen bağlantıyı bu tarayıcıda açarak hesabınızı doğrulayın.</p>'
+          form.innerHTML =
+            '<p class="hint">E-postanıza gelen bağlantıyı bu tarayıcıda açarak hesabınızı doğrulayın.</p>'
           return
         }
         if (cmd === 'register' && !demo && !connected) await api('profile', { name: data.name })

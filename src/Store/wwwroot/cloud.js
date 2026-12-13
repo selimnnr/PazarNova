@@ -1,14 +1,42 @@
 import { cloudConfig as config } from './cloud-config.js'
-export const demo = location.hostname.endsWith('.github.io') || document.documentElement.hasAttribute('data-demo')
+export const demo =
+  location.hostname.endsWith('.github.io') || document.documentElement.hasAttribute('data-demo')
 export const connected = !demo && Boolean(config.url || config.publishableKey)
 const origin = location.origin + location.pathname
 const fields =
   'id,name,description,volume,color,category,price,stock,active,images,source,rating,reviews,zoom'
 let db
+let methods
+export function signInMethods() {
+  if (!connected) return {}
+  // Discover providers on demand without delaying the public catalog.
+  methods ??= fetch(config.url + '/auth/v1/settings', {
+    headers: { apikey: config.publishableKey },
+    cache: 'no-store',
+    signal: AbortSignal.timeout(4500),
+  })
+    .then(async (response) => {
+      if (!response.ok) throw Error('Auth settings')
+      const settings = await response.json()
+      return {
+        google: settings.external?.google === true,
+        sms:
+          settings.external?.phone === true &&
+          settings.phone_autoconfirm === false &&
+          Boolean(settings.sms_provider),
+      }
+    })
+    .catch(() => {
+      methods = undefined
+      return {}
+    })
+  return methods
+}
 const check = ({ data, error }) => {
   if (error) {
     const messages = {
-      email_address_not_authorized: 'Şu anda yalnızca mağaza ekibinin e-posta adreslerine doğrulama gönderilebiliyor.',
+      email_address_not_authorized:
+        'Şu anda yalnızca mağaza ekibinin e-posta adreslerine doğrulama gönderilebiliyor.',
       invalid_credentials: 'Giriş bilgilerini kontrol edin.',
       email_not_confirmed: 'Giriş için e-postanızı doğrulayın.',
       otp_expired: 'Kod geçersiz veya süresi dolmuş.',
@@ -86,7 +114,7 @@ export async function cloudApi(path, data) {
   }
   if (path === 'login') return check(await auth.signInWithPassword(data))
   if (path === 'logout') return check(await auth.signOut({ scope: 'local' }))
-  if (path === 'google' && config.google)
+  if (path === 'google' && (await signInMethods()).google)
     return check(
       await auth.signInWithOAuth({
         provider: 'google',
@@ -96,11 +124,11 @@ export async function cloudApi(path, data) {
   if (path === 'forgot')
     return check(await auth.resetPasswordForEmail(data.email, { redirectTo: origin + '?recovery=1' }))
   if (path === 'password') return check(await auth.updateUser({ password: data.password }))
-  if (path === 'sms' && config.phone) {
+  if (path === 'sms' && (await signInMethods()).sms) {
     if (u) return check(await auth.updateUser({ phone: data.phone }))
     return check(await auth.signInWithOtp({ phone: data.phone, options: { shouldCreateUser: true } }))
   }
-  if (path === 'verify' && config.phone)
+  if (path === 'verify' && (await signInMethods()).sms)
     return check(
       await auth.verifyOtp({ phone: data.phone, token: data.token, type: u ? 'phone_change' : 'sms' }),
     )
