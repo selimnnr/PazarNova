@@ -45,6 +45,18 @@ node supabase/connect.mjs --ref PROJE_KODU --site https://magaza.example/
 
 [Supabase'in varsayılan posta hizmeti](https://supabase.com/docs/guides/auth/auth-smtp) yalnızca ekip üyelerine gönderim yapar. Herkese açık üyelik için özel SMTP kurun. Sağlayıcı değişikliklerinden sonra komutu tekrar çalıştırın ve yeni yapılandırmayı yayınlayın. Geçici erişim anahtarını işiniz bittiğinde iptal edin.
 
+### Kuruluş sahibine tek seferlik yönetici yetkisi
+
+Yalnızca mağazanın yönetimini Supabase kuruluşunun tek sahibine vermek istiyorsanız bağlantı kurulduktan sonra aşağıdaki komutu çalıştırın. Geçici yönetim anahtarı `SUPABASE_ACCESS_TOKEN` değişkeninden veya standart girdiden okunur.
+
+```powershell
+node supabase/owner.mjs PROJE_KODU
+```
+
+Komut kuruluş sahibinin adresini Supabase yönetim servisinden alır. [Yetki kuralı](../supabase/002_owner.sql) yalnızca bu adresle doğrulanmış mağaza hesabına uygulanır. Kayıt henüz tamamlanmadıysa e-posta doğrulanana kadar adresin SHA-256 özeti özel şemada bekler. Atama gerçekleştiğinde özet silinir. Rol kullanıcı kimliğine bağlanır ve kaldırılması halinde yeniden verilmez. Kullanıcı adı, mağaza adı ve diğer profil bilgileri korunur. Mevcut yönetici varsa yeni kurulum durur.
+
+Mağazada kuruluş sahibinin adresiyle **Üye ol** seçeneğini kullanın, doğrulama bağlantısını aynı tarayıcıda açın ve oturum açın. **Ürün ekle** ile kataloğu, **Hesabım → Başvurular** ile satıcı taleplerini yönetebilirsiniz. Sites erişimi ve mağaza oturumu ayrıdır.
+
 ### Elle kurulum
 
 1. Projeye özel bir Supabase veritabanında [001_store.sql](../supabase/001_store.sql) dosyasını bir defa SQL Editor ile çalıştırın. Komutlar uygulama tablolarını, izinleri, satır düzeyinde güvenliği, sipariş işlevlerini ve JPEG fotoğraf kovasını oluşturur. `tests/postgres` altındaki dosyalar izole test içindir. Bunları Supabase üzerinde çalıştırmayın.
@@ -53,7 +65,7 @@ node supabase/connect.mjs --ref PROJE_KODU --site https://magaza.example/
 4. [Google giriş ayarları](https://supabase.com/docs/guides/auth/social-login/auth-google) için Google Cloud'da web türünde bir OAuth istemcisi oluşturun. JavaScript kaynağı mağazanızın HTTPS kök adresi ve yönlendirme adresi Supabase'in gösterdiği `https://PROJE-KIMLIGI.supabase.co/auth/v1/callback` adresidir. Google istemci kimliği ve sırrını Supabase'in Google sağlayıcısına girin.
 5. [Telefonla giriş](https://supabase.com/docs/guides/auth/phone-login) için Phone sağlayıcısında SMS hesabını ve göndericiyi yapılandırın. Altı haneli kod, gönderim sınırları ve kullanım bütçesi belirleyin. SMS ücretlerini ve gerçek numaraya teslimatı doğrulayın. Telefon ile oturum açma ve mevcut profile telefon ekleme ayrı işlemlerdir. SMS doğrulaması zorunlu ikinci faktör olarak kullanılmaz.
 6. [cloud-config.js](../src/Store/wwwroot/cloud-config.js) içine yalnızca proje URL'sini ve `sb_publishable_` ile başlayan genel anahtarı yazın. URL'nin sonuna eğik çizgi eklemeyin. Google ve telefon ayarlarını yalnızca ilgili sağlayıcıları kurduktan sonra `true` yapın. Servis rolü, yönetim tokenı, veritabanı parolası, Google sırrı ve SMS anahtarları tarayıcıya veya Git'e konmamalıdır.
-7. Mağazada üye olun ve e-postanızı doğrulayın. Supabase yönetim panelindeki oturum mağaza hesabından ayrıdır. Authentication → Users altında doğruladığınız kendi kullanıcı UUID'nizle ilk yönetici kaydını SQL Editor üzerinden oluşturun.
+7. Otomatik yönetici atamasını kullanmadıysanız mağazada üye olun ve e-postanızı doğrulayın. Supabase yönetim panelindeki oturum mağaza hesabından ayrıdır. Authentication → Users altında doğruladığınız kendi kullanıcı UUID'nizle ilk yönetici kaydını SQL Editor üzerinden oluşturun.
 
 ```sql
 insert into public.pn_profiles(id,role)

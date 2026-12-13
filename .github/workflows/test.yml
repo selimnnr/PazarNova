@@ -26,4 +26,8 @@ jobs:
           node supabase/seed.mjs > "$RUNNER_TEMP/pn-seed.sql"
           cat tests/postgres/fixture.sql supabase/001_store.sql "$RUNNER_TEMP/pn-seed.sql" tests/postgres/policies.sql |
             docker compose exec -T db psql -U store -d pn_policy_test -v ON_ERROR_STOP=1
+          docker compose exec -T db mkdir -p /tmp/tests/postgres /tmp/supabase
+          docker compose cp tests/postgres/owner.sql db:/tmp/tests/postgres/owner.sql
+          docker compose cp supabase/002_owner.sql db:/tmp/supabase/002_owner.sql
+          docker compose exec -T db psql -U store -d pn_policy_test -v ON_ERROR_STOP=1 -f /tmp/tests/postgres/owner.sql
           bash tests/smoke.sh || { docker compose logs --tail 50 store reports; exit 1; }
