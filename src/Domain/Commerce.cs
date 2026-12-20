@@ -1,9 +1,40 @@
-namespace PazarNova.Domain;
+namespace Kutuva.Domain;
+
+public static class Roles
+{
+    public const string Customer = "customer";
+    public const string Pending = "pending";
+    public const string Seller = "seller";
+    public const string Warehouse = "warehouse";
+    public const string Finance = "finance";
+    public const string Support = "support";
+    public const string Admin = "admin";
+    public const string SuperAdmin = "super_admin";
+
+    public static bool IsOperator(string role) => role is Admin or SuperAdmin;
+    public static bool CanEditInventory(string role) => role is Seller or Admin or SuperAdmin;
+    public static bool IsAssignable(string role) =>
+        role is Customer or Seller or Warehouse or Finance or Support or Admin or Pending;
+}
+
+public static class OrderStatuses
+{
+    public const string Preparing = "preparing";
+    public const string Packed = "packed";
+    public const string Shipped = "shipped";
+    public const string Delivered = "delivered";
+    public const string Cancelled = "cancelled";
+    public const string Returned = "returned";
+
+    public static bool IsValidWarehouseTarget(string status) =>
+        status is Preparing or Packed or Shipped or Delivered or Returned;
+}
 
 // Monetary values are integer kuruş throughout the store.
 public sealed class Product
 {
     public int Id { get; set; }
+    public string Brand { get; set; } = "Tupperware";
     public required string Name { get; set; }
     public required string Volume { get; set; }
     public required string Color { get; set; }
@@ -22,6 +53,23 @@ public sealed class Product
 }
 
 public record Item(int Id, int Quantity, int Price);
+
+public sealed class Address
+{
+    public int Id { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string Owner { get; set; } = "";
+    public string Title { get; set; } = "";
+    public string Recipient { get; set; } = "";
+    public string Phone { get; set; } = "";
+    public string City { get; set; } = "";
+    public string District { get; set; } = "";
+    public string Line { get; set; } = "";
+    public string BillingInfo { get; set; } = "";
+    public bool IsDefault { get; set; }
+    public DateTime Created { get; set; } = DateTime.UtcNow;
+}
+
 public sealed class Purchase
 {
     public Guid Id { get; set; }
@@ -29,18 +77,27 @@ public sealed class Purchase
     public required string Lines { get; set; }
     public DateTime Created { get; set; } = DateTime.UtcNow;
     public bool Cancelled { get; set; }
+    public bool Packed { get; set; }
+    public string Status { get; set; } = OrderStatuses.Preparing;
+    public string Carrier { get; set; } = "";
+    public string TrackingNo { get; set; } = "";
+    public string ShippingAddress { get; set; } = "";
+    public string PaymentProvider { get; set; } = "demo";
+    public string PaymentStatus { get; set; } = "simulated";
+    public string PaymentRef { get; set; } = "";
+    public string CheckoutUrl { get; set; } = "";
+    public int RefundedKurus { get; set; }
     public int Shipping { get; set; }
     public int Total { get; set; }
     public static int Delivery(int subtotal) => subtotal >= 100_000 ? 0 : 4990;
 }
-public sealed class OutboxEvent
+
+public sealed class OrderNote
 {
-    public Guid Id { get; set; } = Guid.NewGuid();
     public Guid OrderId { get; set; }
-    public int Amount { get; set; }
-    public bool Cancelled { get; set; }
-    public DateTime Created { get; set; } = DateTime.UtcNow;
-    public bool Sent { get; set; }
+    public string Note { get; set; } = "";
+    public string ActorId { get; set; } = "";
+    public DateTime Updated { get; set; } = DateTime.UtcNow;
 }
 
 public sealed class ShopProfile
@@ -48,5 +105,20 @@ public sealed class ShopProfile
     public required string Id { get; set; }
     public string Name { get; set; } = "";
     public string Shop { get; set; } = "";
-    public string Role { get; set; } = "customer";
+    public string Role { get; set; } = Roles.Customer;
+    public bool Suspended { get; set; }
+    public bool TestAccount { get; set; }
+    public DateTime Created { get; set; } = DateTime.UtcNow;
+    public DateTime? LastLogin { get; set; }
+}
+
+public sealed class RoleHistory
+{
+    public int Id { get; set; }
+    public required string ActorId { get; set; }
+    public required string AccountId { get; set; }
+    public required string PreviousRole { get; set; }
+    public required string NewRole { get; set; }
+    public bool Suspended { get; set; }
+    public DateTime Changed { get; set; } = DateTime.UtcNow;
 }

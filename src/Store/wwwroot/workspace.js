@@ -1,11 +1,25 @@
-import { cloudConfig } from './cloud-config.js'
-import { connected, signInMethods } from './cloud.js'
-
-import { roles, staffLinks, management } from './management.js'
+import { roles, staffLinks, management } from './management.js?v=12'
 const operator = (role) => ['admin', 'super_admin'].includes(role)
+const staffOnly = (role) => ['warehouse', 'finance', 'support'].includes(role)
 const categories = ['Suluk & Matara', 'Saklama Kapları', 'Hazırlık', 'Beslenme Kutuları']
-const Google =
-  '<svg width="19" height="19" viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.25h5.92a5.05 5.05 0 0 1-2.2 3.32v2.75h3.55c2.08-1.92 3.29-4.74 3.29-8.07z"/><path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.27-2.68l-3.55-2.75c-.99.66-2.25 1.06-3.72 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84A11 11 0 0 0 12 23z"/><path fill="#FBBC05" d="M5.84 14.1a6.69 6.69 0 0 1 0-4.2V7.06H2.18a11 11 0 0 0 0 9.88z"/><path fill="#EA4335" d="M12 5.37c1.62 0 3.06.56 4.21 1.64l3.15-3.15A10.55 10.55 0 0 0 12 1a11 11 0 0 0-9.82 6.06L5.84 9.9A6.55 6.55 0 0 1 12 5.37z"/></svg>'
+const legalPages = {
+  kvkk: {
+    title: 'KVKK Aydınlatma Metni',
+    body: '<p><strong>Veri Sorumlusu:</strong> [Şirket Ünvanı] (Kutuva) · [Adres] · [E-posta]</p><h3>İşlenen Kişisel Veriler</h3><p>Üyelik, sipariş, fatura ve teslimat süreçlerinin yürütülmesi amacıyla ad-soyad, e-posta, telefon, teslimat/fatura adresi ve işlem güvenliği kayıtları 6698 sayılı KVKK kapsamında işlenir.</p><h3>Aktarım ve Saklama</h3><p>Veriler yalnızca yasal yükümlülükler ile ödeme, kargo ve e-fatura hizmetlerinin yerine getirilmesi amacıyla ilgili iş ortaklarıyla paylaşılır ve mevzuattaki süreler boyunca saklanır.</p><h3>Haklarınız</h3><p>KVKK madde 11 kapsamındaki bilgi talep etme, düzeltme, silme ve itiraz haklarınız için [kvkk@kutuva.com] adresinden başvurabilirsiniz.</p>',
+  },
+  'mesafeli-satis': {
+    title: 'Mesafeli Satış Sözleşmesi (Şablon)',
+    body: '<p><strong>Satıcı:</strong> [Şirket Ünvanı] · MERSİS: [MERSİS No] · Adres: [Ticari Adres]</p><h3>Konu ve Kapsam</h3><p>Bu sözleşme, Alıcı’nın Kutuva üzerinden elektronik ortamda sipariş verdiği ürünlerin satışı ve teslimine ilişkin 6502 sayılı Tüketicinin Korunması Hakkında Kanun ve Mesafeli Sözleşmeler Yönetmeliği hükümlerini düzenler.</p><h3>Teslimat ve Ödeme</h3><p>Ürünler yasal en geç 30 günlük süre içinde, alıcının siparişte belirttiği teslimat adresine anlaşmalı kargo firması aracılığıyla ulaştırılır. 1.000 TL ve üzeri siparişlerde kargo ücretsizdir.</p><h3>Cayma Hakkı</h3><p>Alıcı, ürünü teslim aldığı tarihten itibaren 14 gün içinde herhangi bir gerekçe göstermeksizin cayma hakkını kullanabilir. Hijyen ve kişiye özel ürünlerde mevzuat istisnaları geçerlidir.</p>',
+  },
+  'iade-kosullari': {
+    title: 'İptal ve İade Koşulları',
+    body: '<h3>Sipariş İptali</h3><p>Siparişiniz henüz <strong>Hazırlanıyor</strong> aşamasındayken (paketlenmeden önce) Siparişlerim ekranından tek tıkla iptal edebilirsiniz.</p><h3>İade Süreci</h3><ul><li>Teslimattan itibaren 14 gün içinde kullanılmamış, ambalajı ve aksesuarları eksiksiz ürünlerde iade hakkı bulunur.</li><li>İade talebiniz onaylandığında kargo iade kodu iletilir; ürün depoya ulaştıktan sonra en geç 14 gün içinde ödeme yöntemine iade yapılır.</li><li>Hasarlı veya eksik teslimatlarda kargo görevlisiyle tutanak tutularak destek ekibimize ulaşılması önerilir.</li></ul>',
+  },
+  'on-bilgilendirme': {
+    title: 'Ön Bilgilendirme Formu (Şablon)',
+    body: '<p><strong>Satıcı Bilgileri:</strong> [Şirket Ünvanı] · [Vergi Dairesi / VKN] · [Telefon] · [E-posta]</p><h3>Ürün, Fiyat ve Kargo</h3><p>Sipariş edilen ürünlerin cinsi, miktarı, vergiler dahil toplam satış bedeli ve kargo ücreti sipariş onay ekranında açıkça gösterilir.</p><h3>Ödeme ve İfa</h3><p>Ödeme onayı ardından sipariş hazırlanır ve takip numarası Siparişlerim ekranında paylaşılır. Uyuşmazlıklarda Tüketici Hakem Heyetleri ve Tüketici Mahkemeleri yetkilidir.</p>',
+  },
+}
 const $ = (s) => document.querySelector(s)
 const root = $('#workspace')
 const esc = (value) =>
@@ -20,10 +34,10 @@ const link = (hash, label, cls = 'link') => '<a class="' + cls + '" href="#' + h
 const btn = (action, label, cls = 'outline', attrs = '') =>
   '<button type="button" class="' + cls + '" data-do="' + action + '" ' + attrs + '>' + label + '</button>'
 const submit = (label) => '<button class="primary full">' + label + '</button>'
-const pwd = () =>
+const pwd = (label = 'Parola', name = 'password') =>
   input(
-    'Parola',
-    'password',
+    label,
+    name,
     '',
     'type="password" minlength="10" maxlength="128" autocomplete="new-password"',
   ) + '<small>En az 10 karakter, büyük ve küçük harf, rakam ve özel karakter.</small>'
@@ -49,16 +63,13 @@ async function readImage(file) {
   return result
 }
 
-export function makeWorkspace({ api, demo, icon, money, notice, changed, finishAuth, orders }) {
+export function makeWorkspace({ api, demo, icon, money, notice, pic = (p) => p.images[0], changed, finishAuth, orders }) {
   let me = {},
     inventory = [],
-    phone = '',
-    again = 0,
+    addresses = [],
     next = '',
     page = '',
     version = 0
-  let sms = false,
-    google = false
   const shortcut = () =>
     demo
       ? '<div class="examples"><b>Demo profilleri</b><div>' +
@@ -78,39 +89,31 @@ export function makeWorkspace({ api, demo, icon, money, notice, changed, finishA
       '',
       'type="email" autocomplete="email" maxlength="254" placeholder="ornek@example.com"',
     )
-  function auth(kind) {
+  function auth(kind, query = '') {
     const register = kind === 'kayit'
     let body = ''
-    if (kind === 'telefon') {
+    if (kind === 'yeni-sifre') {
       body =
-        '<h2>Telefon doğrulama</h2><p>Telefonla giriş için numaranızı yazın. SMS ile tek kullanımlık kod göndereceğiz.</p><form data-form="sms">' +
-        input('Telefon numarası', 'phone', phone || '+90', 'type="tel" autocomplete="tel" maxlength="18"') +
-        submit('Kod gönder') +
+        '<h2>Parola değiştir</h2><form data-form="password">' +
+        input('Mevcut parola', 'currentPassword', '', 'type="password" autocomplete="current-password" maxlength="128"') +
+        pwd('Yeni parola', 'newPassword') +
+        submit('Parolayı güncelle') +
         '</form>'
-    } else if (kind === 'kod') {
-      body =
-        '<h2>Doğrulama kodu</h2><p>' +
-        esc(phone) +
-        ' numarasına gönderilen kodu girin.</p><form data-form="verify">' +
-        input(
-          'SMS kodu',
-          'token',
-          '',
-          'autocomplete="one-time-code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6"',
-        ) +
-        submit('Doğrula') +
-        '</form>' +
-        btn('resend', 'Tekrar gönder', 'link full') +
-        link('telefon', 'Numarayı değiştir', 'link full')
     } else if (kind === 'sifremi-unuttum') {
       body =
-        '<h2>Parolamı unuttum</h2><form data-form="forgot">' +
+        '<h2>Parolamı unuttum</h2><p>Kayıtlı e-posta adresinizi girin. SMTP yapılandırıldıysa sıfırlama bağlantısı gönderilir.</p><form data-form="forgot">' +
         email() +
         submit('Sıfırlama bağlantısı gönder') +
         '</form>'
-    } else if (kind === 'yeni-sifre') {
+    } else if (kind === 'sifre-sifirla') {
+      const params = new URLSearchParams(query)
       body =
-        '<h2>Yeni parola</h2><form data-form="password">' + pwd() + submit('Parolayı güncelle') + '</form>'
+        '<h2>Yeni parola belirle</h2><form data-form="reset-password">' +
+        input('E-posta adresi', 'email', params.get('email') || '', 'type="email" maxlength="254"') +
+        input('Sıfırlama kodu', 'token', params.get('token') || '', 'maxlength="512"') +
+        pwd('Yeni parola', 'newPassword') +
+        submit('Parolayı sıfırla') +
+        '</form>'
     } else {
       body =
         '<div class="auth-tabs">' +
@@ -127,11 +130,7 @@ export function makeWorkspace({ api, demo, icon, money, notice, changed, finishA
               : 'Tekrar hoş geldiniz') +
         '</h2>' +
         shortcut() +
-        (demo
-          ? '<p class="demo-note">Tarayıcı demosu. Deneme adresi ve örnek parola kullanın.</p>'
-          : connected && cloudConfig.teamEmailOnly
-            ? '<p class="demo-note">Şu anda yalnızca mağaza ekibine doğrulama ve parola yenileme e-postası gönderilebiliyor.</p>'
-            : '') +
+        (demo ? '<p class="demo-note">Tarayıcı demosu. Deneme adresi ve örnek parola kullanın.</p>' : '') +
         '<form data-form="' +
         (register ? 'register' : 'login') +
         '">' +
@@ -145,43 +144,32 @@ export function makeWorkspace({ api, demo, icon, money, notice, changed, finishA
               '',
               'type="password" autocomplete="current-password" maxlength="128"',
             )) +
-        (!register && connected ? link('sifremi-unuttum', 'Parolamı unuttum') : '') +
+        (!register && !demo ? link('sifremi-unuttum', 'Parolamı unuttum') : '') +
         submit(register ? 'Üye ol' : 'Giriş yap') +
-        '</form>' +
-        (google || sms ? '<div class="divider">veya</div>' : '') +
-        (google ? btn('google', Google + 'Google ile devam et', 'outline full') : '') +
-        (sms ? btn('phone', icon('ShieldCheck') + 'Telefonla devam et', 'outline full') : '')
+        '</form>'
     }
     root.innerHTML =
       '<div class="access"><section class="intro"><span>' +
       icon('ShoppingBag') +
-      ' PazarNova</span><h2>Mağazanız ve<br>alışverişleriniz<br><em>tek yerde.</em></h2><p>Siparişlerinizi takip edin, favorilerinize dönün veya Tupperware ürünlerinizi satışa sunun.</p>' +
+      ' Kutuva</span><h2>Mağazanız ve<br>alışverişleriniz<br><em>tek yerde.</em></h2><p>Siparişlerinizi takip edin, favorilerinize dönün veya saklama ve mutfak ürünlerinizi satışa sunun.</p>' +
       link('', 'Mağazaya dön ' + icon('ArrowRight')) +
       '</section><section class="signin">' +
       body +
       error +
       (kind !== 'giris' && !register ? link(me.email ? 'hesabim' : 'giris', 'Geri dön', 'link full') : '') +
       '</section></div>'
-    if (kind === 'kod') tick()
-  }
-  function tick() {
-    let b = $('[data-do="resend"]')
-    if (!b) return
-    let s = Math.ceil((again - Date.now()) / 1000)
-    b.disabled = s > 0
-    b.textContent = s > 0 ? 'Tekrar gönder (' + s + ' sn)' : 'Kodu tekrar gönder'
-    if (s > 0) setTimeout(tick, 1000)
   }
   function frame(content) {
     const links = [
       ['hesabim', 'UserRound', 'Profilim'],
       ['siparisler', 'Package', 'Siparişlerim'],
       ['favoriler', 'Heart', 'Favorilerim'],
-      ['satici', 'Boxes', 'Satıcı paneli'],
     ]
+    if (!demo) links.push(['adresler', 'Truck', 'Adreslerim'])
+    if (!staffOnly(me.role)) links.push(['satici', 'Boxes', 'Satıcı paneli'])
     if (['seller', 'admin', 'super_admin'].includes(me.role)) links.push(['urun', 'Plus', 'Ürün ekle'])
     if (operator(me.role)) links.push(['yonetim', 'ShieldCheck', 'Başvurular'])
-    if (connected) links.push(...staffLinks(me.role))
+    if (!demo) links.push(...staffLinks(me.role))
     root.innerHTML =
       '<div class="dash"><aside><div class="identity"><b>' +
       esc((me.name || me.email).slice(0, 1).toLocaleUpperCase('tr')) +
@@ -207,23 +195,19 @@ export function makeWorkspace({ api, demo, icon, money, notice, changed, finishA
         esc(me.email) +
         '</p><form data-form="profile">' +
         input('Ad soyad', 'name', me.name, 'maxlength="60" autocomplete="name"') +
+        (me.role === 'seller' ? input('Mağaza adı', 'shop', me.shop, 'maxlength="80"') : '') +
         submit('Değişiklikleri kaydet') +
         '</form></div>' +
         '<div class="paper"><h3>Giriş ve güvenlik</h3><p>' +
-        (me.phone
-          ? 'Doğrulanmış telefon · ' + esc(me.phone)
-          : sms
-            ? 'Hesabınıza bir telefon numarası ekleyebilirsiniz.'
-            : demo
-              ? 'Tarayıcı demosunda gerçek doğrulama yapılmaz.'
-              : 'E-posta ve parola ile giriş etkin.') +
+        (demo
+          ? 'Tarayıcı demosunda gerçek kimlik doğrulama yapılmaz.'
+          : 'E-posta ve parola ile giriş etkin.') +
         '</p>' +
-        (sms ? link('telefon', me.phone ? 'Telefonu değiştir' : 'Telefonu doğrula') : '') +
-        (connected ? link('yeni-sifre', 'Parolayı değiştir', 'link full') : '') +
+        (!demo ? link('yeni-sifre', 'Parolayı değiştir', 'link full') : '') +
         (!demo ? '<small>Hesap kimliği · ' + esc(me.id) + '</small>' : '') +
         '</div>' +
         (me.role === 'customer'
-          ? '<div class="paper promo"><h3>PazarNova’da satış yapın</h3>' +
+          ? '<div class="paper promo"><h3>Kutuva’da satış yapın</h3>' +
             link('satici', 'Satıcı başvurusu ' + icon('ArrowRight')) +
             '</div>'
           : ''),
@@ -241,15 +225,27 @@ export function makeWorkspace({ api, demo, icon, money, notice, changed, finishA
       )
     frame(
       title('Satıcı başvurusu') +
-        '<div class="paper"><h3>Tupperware ürünlerinizi listeleyin</h3><p>Yönetici başvuruyu onayladıktan sonra ürün ekleyebilir, fiyat ve stoklarınızı yönetebilirsiniz.</p><form data-form="apply">' +
+        '<div class="paper"><h3>Ürünlerinizi Kutuva’da listeleyin</h3><p>Yönetici başvuruyu onayladıktan sonra ürün ekleyebilir, fiyat ve stoklarınızı yönetebilirsiniz.</p><form data-form="apply">' +
         input('Ad soyad', 'name', me.name, 'maxlength="60"') +
         input('Mağaza adı', 'shop', me.shop, 'maxlength="80"') +
         submit('Başvuruyu gönder') +
         '</form></div>',
     )
   }
-  function inventoryPage() {
+  function inventoryPage(sellerLedger = null) {
     const total = inventory.reduce((n, p) => n + p.stock, 0)
+    const payoutHtml =
+      sellerLedger && typeof sellerLedger.payableKurus === 'number'
+        ? '<div class="paper"><h3>Hakediş özeti</h3><div class="metrics">' +
+          [
+            ['Brüt satış', money(sellerLedger.grossSalesKurus || 0)],
+            ['Platform komisyonu', money(sellerLedger.commissionKurus || 0)],
+            ['Net hakediş', money(sellerLedger.payableKurus || 0)],
+          ]
+            .map(([label, n]) => '<section><small>' + label + '</small><strong>' + n + '</strong></section>')
+            .join('') +
+          '</div></div>'
+        : ''
     frame(
       title('Satıcı paneli', link('urun', '' + icon('Plus') + 'Ürün ekle', 'primary')) +
         '<div class="metrics">' +
@@ -261,6 +257,7 @@ export function makeWorkspace({ api, demo, icon, money, notice, changed, finishA
           .map(([label, n]) => '<section><small>' + label + '</small><strong>' + n + '</strong></section>')
           .join('') +
         '</div>' +
+        payoutHtml +
         '<div class="paper stock"><div class="worktitle"><h3>Ürünlerim</h3><input type="search" id="find-item" placeholder="Ürün ara" aria-label="Ürünlerimde ara"></div><div id="rows"></div></div>',
     )
     $('#find-item').oninput = (e) => rows(e.target.value)
@@ -268,20 +265,20 @@ export function makeWorkspace({ api, demo, icon, money, notice, changed, finishA
   }
   function rows(q) {
     const visible = inventory.filter((x) =>
-      (x.name + ' ' + x.color + ' ' + x.volume).toLocaleLowerCase('tr').includes(q.toLocaleLowerCase('tr')),
+      ((x.brand || '') + ' ' + x.name + ' ' + x.color + ' ' + x.volume)
+        .toLocaleLowerCase('tr')
+        .includes(q.toLocaleLowerCase('tr')),
     )
     $('#rows').innerHTML =
       visible
         .map(
           (p) =>
             '<div class="stockrow"><img src="' +
-            esc(p.images[0]) +
+            esc(pic(p)) +
             '" alt=""><div><b>' +
             esc(p.name) +
             '</b><small>' +
-            esc(p.volume) +
-            ' · ' +
-            esc(p.color) +
+            esc((p.brand || 'Kutuva') + ' · ' + p.volume + ' · ' + p.color) +
             '</small></div><div><b>' +
             money(p.price) +
             '</b><small>' +
@@ -311,11 +308,12 @@ export function makeWorkspace({ api, demo, icon, money, notice, changed, finishA
         '<form class="paper edit" data-form="product" data-id="' +
         id +
         '"><label class="upload"><span>Ürün fotoğrafı</span><div id="preview">' +
-        (p ? '<img alt="Ürün" src="' + esc(p.images[0]) + '">' : icon('Plus') + 'Fotoğraf seç') +
+        (p ? '<img alt="Ürün" src="' + esc(pic(p)) + '">' : icon('Plus') + 'Fotoğraf seç') +
         '</div><input name="image" type="file" accept="image/jpeg,image/png,image/webp" ' +
         (p ? '' : 'required') +
         '><small>JPG, PNG veya WebP · En fazla 8 MB</small></label>' +
-        '<section><div class="pill">Tupperware</div>' +
+        '<section>' +
+        input('Marka', 'brand', p?.brand || 'Tupperware', 'maxlength="40" placeholder="Örn. Tupperware"') +
         input('Ürün adı', 'name', p?.name, 'maxlength="80" placeholder="Örn. Eco Şişe"') +
         '<label>Kategori<select name="category">' +
         categories
@@ -353,14 +351,78 @@ export function makeWorkspace({ api, demo, icon, money, notice, changed, finishA
       }
     }
   }
+  function addressPage(editItem = null) {
+    const id = editItem?.id || 0
+    frame(
+      title('Adreslerim') +
+        '<div class="paper"><h3>Kayıtlı adresler</h3>' +
+        (addresses
+          .map(
+            (a) =>
+              '<div class="addr-row"><div><b>' +
+              esc(a.title) +
+              (a.isDefault ? ' <span class="pill">Varsayılan</span>' : '') +
+              '</b><small>' +
+              esc(a.recipient + ' · ' + a.phone) +
+              '</small><small>' +
+              esc(a.line + ' — ' + a.district + ' / ' + a.city) +
+              '</small>' +
+              (a.billingInfo ? '<small>Fatura: ' + esc(a.billingInfo) + '</small>' : '') +
+              '</div><div class="addr-actions">' +
+              btn('edit-addr:' + a.id, 'Düzenle', 'mini') +
+              btn('del-addr:' + a.id, 'Sil', 'mini') +
+              '</div></div>',
+          )
+          .join('') || '<p>Henüz kayıtlı adresiniz yok.</p>') +
+        '</div>' +
+        '<div class="paper"><h3>' +
+        (id ? 'Adresi düzenle' : 'Yeni adres ekle') +
+        '</h3><form data-form="address" data-id="' +
+        id +
+        '">' +
+        '<div class="pair">' +
+        input('Adres başlığı', 'title', editItem?.title || '', 'maxlength="40" placeholder="Ev / İş"') +
+        input('Alıcı ad soyad', 'recipient', editItem?.recipient || me.name || '', 'maxlength="80"') +
+        '</div><div class="pair">' +
+        input('Telefon', 'phone', editItem?.phone || '', 'type="tel" maxlength="24" placeholder="05xx xxx xx xx"') +
+        input('İl', 'city', editItem?.city || '', 'maxlength="40" placeholder="İstanbul"') +
+        '</div><div class="pair">' +
+        input('İlçe', 'district', editItem?.district || '', 'maxlength="50" placeholder="Kadıköy"') +
+        '<label>Fatura / VKN-TCKN (isteğe bağlı)<input name="billingInfo" value="' +
+        esc(editItem?.billingInfo || '') +
+        '" maxlength="160" placeholder="Kurumsal ünvan veya VKN"></label>' +
+        '</div>' +
+        '<label>Açık adres<textarea name="line" rows="3" required maxlength="300">' +
+        esc(editItem?.line || '') +
+        '</textarea></label>' +
+        '<label class="check"><input name="isDefault" type="checkbox" ' +
+        (!addresses.length || editItem?.isDefault ? 'checked' : '') +
+        '> Varsayılan teslimat adresi</label>' +
+        submit(id ? 'Adresi güncelle' : 'Adresi kaydet') +
+        '</form></div>',
+    )
+  }
   async function route() {
     const current = ++version
-    const [hash, id] = location.hash.slice(1).split('/')
+    const [rawPath, query = ''] = location.hash.slice(1).split('?')
+    const [hash, id] = rawPath.split('/')
     page = hash
     root.replaceChildren()
     if (!hash) {
       root.hidden = true
       $('main').hidden = false
+      return
+    }
+    if (legalPages[hash]) {
+      root.hidden = false
+      $('main').hidden = true
+      window.scrollTo(0, 0)
+      const doc = legalPages[hash]
+      root.innerHTML =
+        '<div class="paper legal">' +
+        title(doc.title, link('', 'Mağazaya dön')) +
+        doc.body +
+        '</div>'
       return
     }
     if (hash === 'favoriler' || hash === 'siparisler') {
@@ -376,19 +438,11 @@ export function makeWorkspace({ api, demo, icon, money, notice, changed, finishA
     window.scrollTo(0, 0)
     root.innerHTML = '<p>Hesap yükleniyor…</p>' + error
     try {
-      const [account, methods] = await Promise.all([api('me'), signInMethods()])
+      const account = await api('me')
       if (current !== version) return
       me = account
-      google = methods.google
-      sms = methods.sms
       update(me)
-      if (
-        (hash === 'telefon' && sms) ||
-        (hash === 'kod' && phone && sms) ||
-        (hash === 'sifremi-unuttum' && connected) ||
-        (hash === 'yeni-sifre' && me.email && connected)
-      )
-        return auth(hash)
+      if (!demo && (hash === 'sifremi-unuttum' || hash === 'sifre-sifirla')) return auth(hash, query)
       if (demo && !me.email && hash === 'urun' && !id) {
         // The public sandbox has a built-in seller. Real accounts still require approval.
         await api('demo', { id: 'seller' })
@@ -401,12 +455,18 @@ export function makeWorkspace({ api, demo, icon, money, notice, changed, finishA
           '</div>'
         return
       }
+      if (hash === 'yeni-sifre' && me.email && !demo) return auth(hash)
       if (!me.email) {
-        if (['satici', 'urun', 'yonetim', 'kullanicilar', 'depo', 'muhasebe', 'destek'].includes(hash))
+        if (['adresler', 'satici', 'urun', 'yonetim', 'kullanicilar', 'sistem', 'depo', 'muhasebe', 'destek'].includes(hash))
           next = hash
         return auth(hash === 'kayit' ? 'kayit' : 'giris')
       }
-      if (connected && ['kullanicilar', 'depo', 'muhasebe', 'destek'].includes(hash)) {
+      if (!demo && hash === 'adresler') {
+        addresses = await api('addresses')
+        if (current !== version) return
+        return addressPage()
+      }
+      if (!demo && ['kullanicilar', 'sistem', 'depo', 'muhasebe', 'destek'].includes(hash)) {
         if (!staffLinks(me.role).some(([key]) => key === hash))
           return frame('<div class="paper">Bu bölüm için yetkiniz yok.</div>')
         return await management({
@@ -433,7 +493,7 @@ export function makeWorkspace({ api, demo, icon, money, notice, changed, finishA
                   '<div class="decision"><div><b>' +
                   esc(a.shop) +
                   '</b><small>' +
-                  esc(a.name) +
+                  esc(a.name + (a.email ? ' · ' + a.email : '')) +
                   '</small></div>' +
                   btn('reject:' + a.id, 'Reddet', 'mini') +
                   btn('approve:' + a.id, 'Onayla', 'primary') +
@@ -443,6 +503,9 @@ export function makeWorkspace({ api, demo, icon, money, notice, changed, finishA
             '</div>',
         )
       } else if (hash === 'satici' || hash === 'urun') {
+        if (staffOnly(me.role)) {
+          return frame('<div class="paper">Bu bölüm satıcı ve yöneticiler içindir.</div>')
+        }
         if (!['seller', 'admin', 'super_admin'].includes(me.role)) {
           sellerStart()
           if (demo && hash === 'urun') {
@@ -455,11 +518,18 @@ export function makeWorkspace({ api, demo, icon, money, notice, changed, finishA
           }
           return
         }
-        inventory = await api('inventory')
+        const [items, sellerLedger] = await Promise.all([
+          api('inventory'),
+          !demo && me.paymentsMicroservice ? api('seller/ledger').catch(() => null) : Promise.resolve(null),
+        ])
+        inventory = items
         if (current !== version) return
         if (hash === 'urun' && (!id || inventory.some((p) => p.id === +id)))
           editor(inventory.find((p) => p.id === +id))
-        else inventoryPage()
+        else {
+          if (hash === 'urun' && id) notice('Ürün bulunamadı veya erişim yetkiniz yok.')
+          inventoryPage(sellerLedger)
+        }
       } else profile()
     } catch (err) {
       if (current !== version) return
@@ -469,6 +539,11 @@ export function makeWorkspace({ api, demo, icon, money, notice, changed, finishA
   function update(account) {
     me = account
     $('#account-label').textContent = me.email ? 'Hesabım' : 'Giriş yap'
+    const hideSeller = staffOnly(me.role)
+    for (const sel of ['.bar .new-product', '.bar .sell']) {
+      const el = $(sel)
+      if (el) el.hidden = hideSeller
+    }
   }
   function go(dest) {
     if (location.hash === '#' + dest) return route()
@@ -486,14 +561,14 @@ export function makeWorkspace({ api, demo, icon, money, notice, changed, finishA
   async function run(button, fn) {
     const box = $('.workerror')
     if (box) box.textContent = ''
-    button.disabled = true
+    if (button) button.disabled = true
     try {
       await fn()
     } catch (err) {
       if (box?.isConnected) box.textContent = err.message
       else notice(err.message)
     } finally {
-      button.disabled = false
+      if (button) button.disabled = false
     }
   }
   root.addEventListener('click', (e) => {
@@ -513,17 +588,19 @@ export function makeWorkspace({ api, demo, icon, money, notice, changed, finishA
         await api('demo', { id: arg })
         return signedIn({ seller: 'satici', buyer: 'hesabim', admin: 'yonetim' }[arg])
       }
-      if (cmd === 'google') return api('google', {})
-      if (cmd === 'phone') return go('telefon')
       if (cmd === 'reload') return route()
-      if (cmd === 'resend' && Date.now() >= again) {
-        await api('sms', { phone })
-        again = Date.now() + 60000
-        return setTimeout(tick, 0)
-      }
       if (cmd === 'approve' || cmd === 'reject') {
         await api('applications/' + arg, { approve: cmd === 'approve' })
         notice('Başvuru güncellendi.')
+        return route()
+      }
+      if (cmd === 'edit-addr') {
+        const target = addresses.find((a) => a.id === +arg)
+        if (target) return addressPage(target)
+      }
+      if (cmd === 'del-addr') {
+        await api('addresses/' + arg + '/delete', {})
+        notice('Adres silindi.')
         return route()
       }
     })
@@ -540,37 +617,47 @@ export function makeWorkspace({ api, demo, icon, money, notice, changed, finishA
         if (!data.name) throw Error('Ad soyad girin.')
       }
       if (cmd === 'register' || cmd === 'login') {
-        const result = await api(cmd, data)
-        if (result?.confirm) {
-          form.innerHTML =
-            '<p class="hint">E-postanıza gelen bağlantıyı bu tarayıcıda açarak hesabınızı doğrulayın.</p>'
-          return
-        }
-        if (cmd === 'register' && !demo && !connected) await api('profile', { name: data.name })
+        await api(cmd, data)
         return signedIn()
-      }
-      if (cmd === 'sms') {
-        phone = data.phone.replace(/[ ()-]/g, '').replace(/^0/, '+90')
-        if (!/^\+[1-9]\d{7,14}$/.test(phone)) throw Error('Ülke koduyla birlikte geçerli bir telefon girin.')
-        if (Date.now() < again) throw Error('Yeni kod için bir dakika bekleyin.')
-        await api('sms', { phone })
-        again = Date.now() + 60000
-        return go('kod')
-      }
-      if (cmd === 'verify') {
-        await api('verify', { phone, token: data.token })
-        phone = ''
-        return signedIn()
-      }
-      if (cmd === 'forgot') {
-        await api('forgot', data)
-        form.innerHTML = '<p>Hesabınız varsa sıfırlama bağlantısı e-postanıza gönderilecek.</p>'
-        return
       }
       if (cmd === 'password') {
         await api('password', data)
         notice('Parola güncellendi.')
         return go('hesabim')
+      }
+      if (cmd === 'forgot') {
+        const res = await api('forgot', { email: data.email })
+        form.innerHTML =
+          '<p class="hint">' +
+          (res?.smtp
+            ? 'Hesabınız varsa parola sıfırlama bağlantısı e-postanıza gönderildi.'
+            : 'SMTP henüz yapılandırılmadı. Canlı ortamda SMTP ayarlandığında sıfırlama bağlantısı e-postanıza gönderilir.') +
+          '</p>'
+        return
+      }
+      if (cmd === 'reset-password') {
+        await api('reset-password', data)
+        notice('Parolanız sıfırlandı. Yeni parolanızla giriş yapabilirsiniz.')
+        return go('giris')
+      }
+      if (cmd === 'address') {
+        for (const k of ['title', 'recipient', 'phone', 'city', 'district', 'line']) {
+          data[k] = data[k].trim()
+          if (!data[k] || /[<>]/.test(data[k])) throw Error('Adres alanlarını kontrol edin.')
+        }
+        await api('addresses', {
+          id: Number(form.dataset.id) || 0,
+          title: data.title,
+          recipient: data.recipient,
+          phone: data.phone,
+          city: data.city,
+          district: data.district,
+          line: data.line,
+          billingInfo: (data.billingInfo || '').trim(),
+          isDefault: data.isDefault === 'on',
+        })
+        notice('Adres kaydedildi.')
+        return route()
       }
       if (cmd === 'profile' || cmd === 'apply') {
         if (cmd === 'apply' && !data.shop.trim()) throw Error('Mağaza adı girin.')
@@ -581,7 +668,7 @@ export function makeWorkspace({ api, demo, icon, money, notice, changed, finishA
       if (cmd === 'product') {
         const id = Number(form.dataset.id),
           prev = inventory.find((x) => x.id === id)
-        for (const k of ['name', 'volume', 'color', 'description']) {
+        for (const k of ['brand', 'name', 'volume', 'color', 'description']) {
           data[k] = data[k].trim()
           if (!data[k] || /[<>]/.test(data[k])) throw Error('Metin alanlarını kontrol edin.')
         }

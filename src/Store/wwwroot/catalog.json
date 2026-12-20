@@ -1,6 +1,7 @@
 [
   {
     "id": 1,
+    "brand": "Tupperware",
     "name": "Eco Şişe",
     "volume": "2 L",
     "color": "Siyah",
@@ -19,6 +20,7 @@
   },
   {
     "id": 2,
+    "brand": "Tupperware",
     "name": "Eco Şişe",
     "volume": "750 ml",
     "color": "Gizemli Yeşil",
@@ -36,6 +38,7 @@
   },
   {
     "id": 3,
+    "brand": "Tupperware",
     "name": "Eco Şişe",
     "volume": "1 L",
     "color": "Mor",
@@ -53,6 +56,7 @@
   },
   {
     "id": 4,
+    "brand": "Tupperware",
     "name": "SuperSonic Manuel Rondo",
     "volume": "300 ml",
     "color": "Kırmızı",
@@ -73,6 +77,7 @@
   },
   {
     "id": 5,
+    "brand": "Tupperware",
     "name": "Şeker Kaplar 4’lü Set",
     "volume": "4 × 300 ml",
     "color": "Turkuaz",
@@ -92,6 +97,7 @@
   },
   {
     "id": 6,
+    "brand": "Tupperware",
     "name": "Eco Şişe",
     "volume": "750 ml",
     "color": "Royal Mavi",
@@ -109,6 +115,7 @@
   },
   {
     "id": 7,
+    "brand": "Tupperware",
     "name": "Eco Şişe",
     "volume": "500 ml",
     "color": "Portakal",
@@ -126,6 +133,7 @@
   },
   {
     "id": 8,
+    "brand": "Tupperware",
     "name": "Eco Şişe",
     "volume": "750 ml",
     "color": "Sorbet",
@@ -143,6 +151,7 @@
   },
   {
     "id": 9,
+    "brand": "Tupperware",
     "name": "Eco Şişe",
     "volume": "750 ml",
     "color": "Mor",
@@ -160,6 +169,7 @@
   },
   {
     "id": 10,
+    "brand": "Tupperware",
     "name": "Eco Şişe",
     "volume": "750 ml",
     "color": "Okyanus",
@@ -179,6 +189,7 @@
   },
   {
     "id": 11,
+    "brand": "Tupperware",
     "name": "Bölmeli Beslenme Kutusu",
     "volume": "1 L",
     "color": "Turuncu",
@@ -196,6 +207,7 @@
   },
   {
     "id": 12,
+    "brand": "Tupperware",
     "name": "Eco Şişe",
     "volume": "500 ml",
     "color": "Süt Mısır",

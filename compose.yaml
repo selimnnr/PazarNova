@@ -1,85 +1,68 @@
-name: pazarnova
+name: kutuva
 services:
   store:
-    build: .
+    build:
+      context: .
+      args: {APP: Store}
+    command: ["Store.dll"]
     ports: ["127.0.0.1:5080:8080"]
     volumes: ["storedata:/app/data"]
     environment:
-      ConnectionStrings__Postgres: Host=db;Database=pazarnova;Username=store;Password=${STORE_PASSWORD:?Set STORE_PASSWORD}
-      ConnectionStrings__Redis: cache:6379,abortConnect=false
-      ConnectionStrings__Rabbit: amqp://store:${STORE_PASSWORD}@broker:5672
-      SearchUrl: http://search:9200/
-      SeqUrl: ${SEQ_URL:-}
+      ConnectionStrings__Postgres: Host=db;Database=kutuva;Username=store;Password=${STORE_PASSWORD:?Set STORE_PASSWORD}
+      PublicUrl: ${PUBLIC_URL:-http://127.0.0.1:5080}
+      Smtp__Host: ${SMTP_HOST:-}
+      Smtp__Port: ${SMTP_PORT:-587}
+      Smtp__User: ${SMTP_USER:-}
+      Smtp__Password: ${SMTP_PASSWORD:-}
+      Smtp__From: ${SMTP_FROM:-noreply@kutuva.local}
+      Media__Endpoint: ${MEDIA_ENDPOINT:-}
+      Media__Bucket: ${MEDIA_BUCKET:-}
+      Media__AccessKey: ${MEDIA_ACCESS_KEY:-}
+      Media__SecretKey: ${MEDIA_SECRET_KEY:-}
+      Media__Region: ${MEDIA_REGION:-auto}
+      Payment__ServiceUrl: http://payments:8080
+      Payment__Provider: ${PAYMENT_PROVIDER:-simulator}
+      Payment__SharedSecret: ${PAYMENT_SHARED_SECRET:-${STORE_PASSWORD}}
     depends_on:
       db: {condition: service_healthy}
-      broker: {condition: service_healthy}
-      cache: {condition: service_started}
-      search: {condition: service_healthy}
-  reports:
+      payments: {condition: service_started}
+  payments:
     build:
       context: .
-      args: {APP: Reports}
-    command: ["Reports.dll"]
+      args: {APP: Payments}
+    command: ["Payments.dll"]
+    ports: ["127.0.0.1:5082:8080"]
+    volumes: ["paymentsdata:/app/data"]
     environment:
-      ConnectionStrings__Rabbit: amqp://store:${STORE_PASSWORD}@broker:5672
-      WarehouseUrl: http://clickhouse:8123
-      WarehousePassword: ${STORE_PASSWORD}
+      ConnectionStrings__Postgres: Host=db;Database=kutuva_payments;Username=store;Password=${STORE_PASSWORD:?Set STORE_PASSWORD}
+      Payment__Provider: ${PAYMENT_PROVIDER:-simulator}
+      Payment__SharedSecret: ${PAYMENT_SHARED_SECRET:-${STORE_PASSWORD}}
+      Payment__PublicUrl: ${PAYMENT_PUBLIC_URL:-http://127.0.0.1:5082}
+      Payment__DefaultCommissionBps: ${PAYMENT_COMMISSION_BPS:-1000}
+      Store__CallbackUrl: http://store:8080/api/payments/callback
+      Payment__Iyzico__BaseUrl: ${IYZICO_BASE_URL:-https://sandbox-api.iyzipay.com}
+      Payment__Iyzico__ApiKey: ${IYZICO_API_KEY:-}
+      Payment__Iyzico__SecretKey: ${IYZICO_SECRET_KEY:-}
+      Payment__Paytr__MerchantId: ${PAYTR_MERCHANT_ID:-}
+      Payment__Paytr__MerchantKey: ${PAYTR_MERCHANT_KEY:-}
+      Payment__Paytr__MerchantSalt: ${PAYTR_MERCHANT_SALT:-}
+      Payment__Paytr__TestMode: ${PAYTR_TEST_MODE:-true}
     depends_on:
-      broker: {condition: service_healthy}
-      clickhouse: {condition: service_started}
+      db: {condition: service_healthy}
   db:
     image: postgres:17-alpine
     environment:
-      POSTGRES_DB: pazarnova
+      POSTGRES_DB: kutuva
       POSTGRES_USER: store
       POSTGRES_PASSWORD: ${STORE_PASSWORD}
-    volumes: ["postgres:/var/lib/postgresql/data"]
+    volumes:
+      - postgres:/var/lib/postgresql/data
+      - ./deploy/init-db.sql:/docker-entrypoint-initdb.d/01-payments-db.sql:ro
     healthcheck:
-      test: ["CMD", "pg_isready", "-U", "store", "-d", "pazarnova"]
+      test: ["CMD", "pg_isready", "-U", "store", "-d", "kutuva"]
       interval: 5s
       retries: 20
-  cache:
-    image: redis:7-alpine
-  broker:
-    image: rabbitmq:4-alpine
-    hostname: broker
-    environment:
-      RABBITMQ_DEFAULT_USER: store
-      RABBITMQ_DEFAULT_PASS: ${STORE_PASSWORD}
-    volumes: ["rabbit:/var/lib/rabbitmq"]
-    healthcheck:
-      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
-      interval: 5s
-      retries: 25
-  clickhouse:
-    image: clickhouse/clickhouse-server:25.8
-    environment:
-      CLICKHOUSE_USER: reports
-      CLICKHOUSE_PASSWORD: ${STORE_PASSWORD}
-    volumes: ["warehouse:/var/lib/clickhouse"]
-  search:
-    image: opensearchproject/opensearch:2.19.3
-    environment:
-      discovery.type: single-node
-      node.store.allow_mmap: "false"
-      DISABLE_INSTALL_DEMO_CONFIG: "true"
-      DISABLE_SECURITY_PLUGIN: "true"
-      OPENSEARCH_JAVA_OPTS: -Xms512m -Xmx512m
-    healthcheck:
-      test: ["CMD", "curl", "-fsS", "http://localhost:9200"]
-      interval: 5s
-      retries: 40
-  seq:
-    profiles: ["logs"]
-    image: datalust/seq:2025.2
-    ports: ["127.0.0.1:5341:80"]
-    environment:
-      ACCEPT_EULA: ${SEQ_ACCEPT_EULA:-N}
-      SEQ_FIRSTRUN_ADMINPASSWORD: ${STORE_PASSWORD}
-    volumes: ["seq:/data"]
 volumes:
   storedata:
+  paymentsdata:
   postgres:
-  rabbit:
-  warehouse:
-  seq:

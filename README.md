@@ -1,81 +1,83 @@
-# PazarNova
+# Kutuva
 
-[Türkçe mağaza demosu](https://selimnnr.github.io/PazarNova/) · [Ürün kaynakları](docs/catalog.md) · [Test sonuçları](https://github.com/selimnnr/PazarNova/actions/workflows/test.yml)
+Saklama kapları, mataralar, beslenme kutuları ve mutfak yardımcılarına odaklanan bağımsız, taşınabilir e-ticaret uygulaması. Başlangıç kataloğunda 12 örnek ürün bulunur. Marka, renk ve hacim seçimi, Türkçe arama, kategori ve fiyat sıralaması, favoriler, sepet, sipariş geçmişi, iptal akışı, satıcı paneli ve rol bazlı ekip ekranları içerir.
 
-Tupperware ürünlerine odaklanan bağımsız bir e-ticaret uygulaması. İlk katalogda 12 ürün bulunur. Renk ve hacim seçimi, Türkçe arama, kategori ve fiyat sıralaması, favoriler, sepet, örnek teslimat, sipariş geçmişi ve iptal akışı vardır.
+**Bu bir deneme mağazasıdır.** Ödeme almaz ve kargo oluşturmaz. Fiyat, stok ve ücretsiz kargo eşiği örnektir.
 
-**Bu bir deneme mağazasıdır.** Ödeme almaz ve kargo oluşturmaz. Mağaza adı, fiyat, stok ve ücretsiz kargo eşiği örnektir. Tupperware ile yetkili satıcılık ilişkisi iddia edilmez.
+## Mimari (ASP.NET Core 10 + PostgreSQL / SQLite)
 
-## Hesap ve satıcı işlemleri
+Tüm iş mantığı, kimlik doğrulama ve rol yönetimi tek bir **ASP.NET Core 10** uygulamasında çalışır. Veritabanı standart **PostgreSQL** (yerelde sıfır kurulum için **SQLite**) kullanır; bağlantı dizesi değiştirilerek herhangi bir sunucu veya yönetilen PostgreSQL sağlayıcısına taşınabilir.
 
-[Mağazaya üye olun](http://127.0.0.1:5080/#kayit) ve e-postanızı aynı tarayıcıda doğrulayın. [Satıcı panelinden](http://127.0.0.1:5080/#satici) mağaza adıyla başvuru yapın. Onaylanan satıcılar ve yöneticiler üst çubuktaki [Ürün ekle](http://127.0.0.1:5080/#urun) düğmesiyle ürünlerini yönetebilir.
+| Proje | Sorumluluk |
+| --- | --- |
+| `src/Domain` | Ürün, sipariş, adres, kargo hesabı, rol sabitleri, destek notu ve yetki geçmişi modeli |
+| `src/Application` | CQRS komut/sorguları, `IOrderRepository`, `ICatalog`, `IMediaStore`, `IEmailSender` ve `IPaymentGateway` arayüzleri |
+| `src/Infrastructure` | EF Core, ASP.NET Core Identity, SQLite veya PostgreSQL, SMTP, S3/R2 medya ve Payments istemcisi |
+| `src/Store` | ASP.NET Core Minimal API, mobil uyumlu vitrin, satıcı/ekip panelleri ve Serilog |
+| `src/Payments` | Tam izole ödeme mikroservisi (kendi DB'si, HMAC-SHA256 auth, 3DS simülatörü, iyzico & PayTR adaptörleri, komisyon/hakediş defteri, tam/kısmi iade) |
+| `tests` | Sipariş tutarlılığı, satıcı yetkilendirmesi, ekip rolleri, ödeme mikroservisi E2E ve Playwright arayüz testleri |
 
-[Hesaplar ve bulut kurulumu](docs/accounts.md) sayfasında yerel yönetici yetkisi, satıcı onayı, Supabase, Google ve telefon doğrulama ayarları açıklanmıştır. Vitrin yalnızca Supabase üzerinde etkin giriş yöntemlerini gösterir. E-posta veya Google ile üyelikte telefon gerekmez.
+Para değerleri tam sayı kuruştur. API her kalemin fiyatını veritabanıyla karşılaştırır. Sipariş ve koşullu stok güncellemesi tek işlemde (transaction) tamamlanır. Aynı sipariş kimliğiyle tekrarlanan istek stoktan ikinci kez düşmez. Paketlenmemiş sipariş iptal edildiğinde stok iade edilir; paketlenmiş siparişler müşteri tarafından iptal edilemez.
 
-## Bilgisayarda çalıştırma
+## Bilgisayarda çalıştırma (SQLite)
 
-.NET 10 SDK ile proje kökünde aşağıdaki komutu çalıştırın. Windows'ta `Baslat.cmd` dosyasını da kullanabilirsiniz.
+.NET 10 SDK ile proje kökünde aşağıdaki komutu çalıştırın (Windows'ta `Baslat.cmd` dosyasını da kullanabilirsiniz):
 
 ```powershell
 dotnet run --project src/Store --urls http://127.0.0.1:5080
 ```
 
-[Mağazayı açın](http://127.0.0.1:5080). Vitrin Supabase Free üzerinden kalıcı hesap, katalog, satıcı görselleri ve deneme siparişleri kullanır. Doğrulama e-postaları özel SMTP kurulana kadar proje ekibiyle sınırlıdır. Bağımsız bir kopya için çalıştırmadan önce [kendi projenizi bağlayın](docs/accounts.md#supabase-free-bağlantısı). Bulut adresi ve genel anahtar boşken yerel ASP.NET Core API ve SQLite kullanılır.
+[Mağazayı açın](http://127.0.0.1:5080). İlk çalıştırmada yerel SQLite veritabanı (`src/Store/data/store.db`) ve veri koruma anahtarları (`src/Store/data/keys`) otomatik oluşturulur.
 
-[GitHub Pages kullanım sınırları](https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits) nedeniyle GitHub Pages sürümü yalnızca tarayıcı demosudur. Ürünleri JSON dosyasından okur. Oturum açmadan çalışan bu sürüm siparişleri yalnızca tarayıcıya kaydeder. GitHub Pages sunucusunda ASP.NET Core çalışmaz. GitHub kopyasında görseller dış kaynaktan yüklenir. Yerel fotoğraf arşivi Git ve Docker kapsamı dışındadır.
-
-## Mimari
-
-| Proje | Sorumluluk |
-| --- | --- |
-| Domain | Ürün, sipariş, kargo hesabı ve olay modeli |
-| Application | CQRS sorguları, sipariş komutları ve depo arayüzleri |
-| Infrastructure | EF Core, Identity, SQLite veya PostgreSQL, önbellek, OpenSearch ve RabbitMQ |
-| Store | ASP.NET Core API, mobil uyumlu mağaza, Hangfire ve Serilog |
-| Reports | RabbitMQ tüketicisi, ClickHouse kayıtları ve gRPC satış özeti |
-| tests | Sipariş kuralları, yetkilendirme, veri tutarlılığı ve servis testi |
-
-Para değerleri tam sayı kuruştur. API her kalemin fiyatını veritabanıyla karşılaştırır. Sipariş, koşullu stok güncellemesi ve çıkış kuyruğu kaydı tek işlemde tamamlanır. Aynı sipariş kimliğiyle aynı isteğin tekrarı stoktan tekrar düşmez. Sipariş iptalinde stok iade edilir ve negatif tutarlı bir olay kaydedilir.
-
-## Docker ile servisleri çalıştırma
-
-Yerel süreç çalışıyorsa önce kapatın. İki sürüm de 5080 portunu kullanır. Docker Desktop üzerinde Linux kapsayıcılarını etkinleştirin. İlk kurulumda proje kökünde bir kez yerel deneme parolası oluşturun. Mevcut bir `.env` dosyasını koruyun.
+## Docker Compose ile çalıştırma (PostgreSQL 17)
 
 ```powershell
-if (-not (Test-Path .env)) {
-    "STORE_PASSWORD=$([guid]::NewGuid().ToString('N'))" | Set-Content .env -Encoding ascii
-}
+Copy-Item .env.example .env
+# .env içindeki STORE_PASSWORD değerini güçlü bir parola ile değiştirin
 docker compose up --build -d
 docker compose ps
 ```
 
-Docker ağına bağlı geliştirme servisleri dışarıya açılmaz. Mağaza yalnızca 127.0.0.1 üzerinde dinler. PostgreSQL siparişleri ve Hangfire görevlerini saklar. Redis katalog verilerini beş dakika önbelleğe alır. Stok ve fiyat her istekte yeniden okunur. OpenSearch başlatılırken ve saatte bir indekslenir. Erişim kesilirse yerel arama çalışır.
+`compose.yaml` üç izole servis başlatır: `store` (`127.0.0.1:5080`), `payments` (`127.0.0.1:5082`, kendi `kutuva_payments` veritabanıyla) ve `db` (PostgreSQL 17). Kalıcı veriler `storedata`, `paymentsdata` ve `postgres` birimlerinde saklanır.
 
-Hangfire her dakika bekleyen sipariş olaylarını kalıcı RabbitMQ kuyruğuna gönderir. Reports, ClickHouse yazımı tamamlandığında iletiyi onaylar. Aynı olayın tekrar gelmesi durumunda özet sorgusu olay kimliğiyle tekilleştirir. `src/Reports/sales.proto` içindeki `pazarnova.Sales/Summary` çağrısı Docker ağı içinde `reports:8081` adresindedir. Toplam sipariş, iptal ve kargo dahil net deneme tutarını döndürür.
-
-Seq isteğe bağlıdır. Lisans koşullarını kabul ediyorsanız yerel `.env` dosyasında `SEQ_ACCEPT_EULA=Y` ve `SEQ_URL=http://seq` tanımlayıp `docker compose --profile logs up -d` çalıştırın. Yönetim arayüzü 127.0.0.1:5341 üzerinde açılır.
-
-`docker compose down` servisleri durdurur ve kalıcı birimleri korur. Geliştirme ağı güvenlik eklentisi kapalı bir OpenSearch örneği ve ortak deneme parolası kullanır. Bu ayarları üretime taşımayın.
-
-## Kontrol ve yayın
+Yerelde ödeme mikroservisini SQLite ile birlikte çalıştırmak için iki terminalde başlatabilirsiniz:
 
 ```powershell
-dotnet build -c Release
-dotnet test -c Release
+# Terminal 1 — Payments mikroservisi (3DS simülatörü + ledger)
+$env:Payment__SharedSecret="yerel-gizli-anahtar"
+$env:Store__CallbackUrl="http://127.0.0.1:5080/api/payments/callback"
+dotnet run --project src/Payments --urls http://127.0.0.1:5082
+
+# Terminal 2 — Store
+$env:Payment__ServiceUrl="http://127.0.0.1:5082"
+$env:Payment__SharedSecret="yerel-gizli-anahtar"
+dotnet run --project src/Store --urls http://127.0.0.1:5080
 ```
 
-GitHub Actions, Linux üzerinde .NET testlerini çalıştırır. Ardından Docker Compose ortamında kayıt, sipariş, iptal ve iki olayın ClickHouse'a ulaşmasını denetler. Redis anahtarı ve OpenSearch belge sayısı da kontrol edilir.
+## Hesaplar, Super Admin ve Ekip Rolleri
 
-- API uçları arasında `/api/products?q=siyah`, `/api/orders/`, `/health`, `/feed.xml` ve `/sitemap.xml` bulunur.
-- Siparişler oturum gerektirir. POST istekleri için `X-PazarNova` başlığının değeri `1` olmalıdır.
-- `PublicUrl` ayarı ürün bağlantılarının kök adresidir. Deneme ortamı arama motorlarına kapalıdır.
-- Yalnızca GitHub demosunu güncellemek için doğrulanmış `main` dalında `git subtree push --prefix=src/Store/wwwroot origin gh-pages` çalıştırılır. Yalnızca izlenen statik dosyalar aktarılır.
+Yetkilendirme, ilk Super Admin ataması (`--grant-super-admin`), satıcı onayı ve ekip ekranları (Depo, Muhasebe, Destek, Kullanıcı yönetimi) [docs/accounts.md](docs/accounts.md) dosyasında anlatılmıştır.
 
-## Ticari açılış öncesi
+## Test ve Kontrol
 
-1. Marka adı ve alan adını kesinleştirin. Tedarikçi ürün kodlarını, fotoğraf izinlerini, satış fiyatlarını ve gerçek stokları doğrulayın.
-2. Ödeme sağlayıcısı, teslimat adresleri, kargo, iade, e-fatura ve müşteri hizmetleri akışlarını bağlayın. Ticari bilgilendirme metinlerini tamamlayın.
-3. Üretim için ayrı kimlik bilgileri, TLS, kalıcı veri koruma anahtarları, sürümlü veritabanı geçişleri, yedekleme ve geri yükleme testleri sağlayın. Seçtiğiniz çalışma biçiminde hesap kurtarma ve e-posta doğrulamasını etkinleştirip sınayın. Yetki, yük ve güvenlik testlerini tamamlayın.
-4. Bu sürümde ERP, Entegra, eConnect, Debezium CDC, Meta CAPI, SMS ve İYS bağlantıları yoktur. Raporlama kendi sipariş olaylarını kullanır. Feed adresleri herhangi bir reklam hesabına veri göndermemektedir.
+```powershell
+dotnet test Kutuva.slnx -c Release
+npm install
+npm run test:storefront
+npm run test:management
+```
+
+GitHub Actions (`push` ve `pull_request`), Linux üzerinde `.NET` testlerini, Docker Compose PostgreSQL duman testini (`tests/smoke.sh`) ve Playwright vitrin/yönetim testlerini çalıştırır.
+
+- API uçları: `/api/products?q=siyah`, `/api/orders/`, `/api/inventory`, `/api/users`, `/api/operations`, `/health`, `/feed.xml`, `/sitemap.xml`.
+- Oturum gerektiren yazma (POST) isteklerinde `X-Kutuva: 1` başlığı zorunludur.
+- `PublicUrl` ayarı `/sitemap.xml` ve `/feed.xml` bağlantılarının kök adresidir.
+- [GitHub Pages](https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits) üzerinde yayınlanan kopya yalnızca tarayıcı demosudur (`demo.js`, sunucusuz çalışır).
+
+## Ticari Açılış Öncesi
+
+1. Alan adını ve marka tescilini tamamlayın; görsel izinlerini, gerçek stok ve fiyatları doğrulayın.
+2. Ödeme sağlayıcısı (iyzico/PayTR), teslimat/fatura adresi, kargo entegrasyonu, e-fatura, özel SMTP ve iade akışlarını ekleyin.
+3. Üretimde HTTPS (ters vekil), düzenli PostgreSQL yedeği ve S3-uyumlu medya deposu (ör. Cloudflare R2) yapılandırın; `index.html` içindeki `noindex` etiketini kaldırın.
 
 Inter ve Lucide lisansları mağazanın statik dosya dizininde yer alır.

@@ -1,6 +1,7 @@
-import { connected, demo, initCloud, cloudApi } from './cloud.js'
-import { demoApi } from './demo.js'
-import { makeWorkspace } from './workspace.js?v=7'
+import { demoApi } from './demo.js?v=12'
+import { makeWorkspace } from './workspace.js?v=12'
+const demo =
+  location.hostname.endsWith('.github.io') || document.documentElement.hasAttribute('data-demo')
 const $ = (s) => document.querySelector(s)
 const icon = (name) => '<svg class="icon" aria-hidden="true"><use href="icons.svg#' + name + '"/></svg>'
 document.querySelectorAll('[data-i]').forEach((el) => (el.outerHTML = icon(el.dataset.i)))
@@ -10,12 +11,12 @@ const money = (n) =>
   (n / 100).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' TL'
 const read = (key, def) => {
   try {
-    return JSON.parse(localStorage.getItem('pn.' + key)) ?? def
+    return JSON.parse(localStorage.getItem('kt.' + key)) ?? def
   } catch {
     return def
   }
 }
-const save = (key, x) => localStorage.setItem('pn.' + key, JSON.stringify(x))
+const save = (key, x) => localStorage.setItem('kt.' + key, JSON.stringify(x))
 const norm = (s) =>
   s
     .toLocaleLowerCase('tr')
@@ -24,15 +25,16 @@ const norm = (s) =>
     .replaceAll('ı', 'i')
 const byId = (id) => products.find((p) => p.id === Number(id))
 const label = (p) => (!p ? 'Yayından kaldırılmış ürün' : p.name + ' ' + p.volume + ' · ' + p.color)
-const pic = (p, k = 0) => (!demo && p.local ? 'photos/' + p.id + '-' + k + '.jpg' : p.images[k])
+const pic = (p, k = 0) =>
+  !demo && localPhotos && !!p.source && p.id <= 12 ? 'photos/' + p.id + '-' + k + '.jpg' : p.images[k]
 function photo(p, k = 0, lazy = false) {
   return (
     '<img ' +
     (lazy ? 'loading="lazy" ' : '') +
     'src="' +
-    pic(p, k) +
+    esc(pic(p, k)) +
     '" alt="' +
-    label(p) +
+    esc(label(p)) +
     '" style="--zoom:' +
     (k ? 1 : p.zoom) +
     '">'
@@ -68,14 +70,13 @@ function notice(message) {
   toastTimer = setTimeout(() => $('#toast').classList.remove('show'), 2800)
 }
 async function api(path, data) {
-  if (connected) return cloudApi(path, data)
   if (demo) return demoApi(path, data)
   const r = await fetch(
     'api/' + path,
     data
       ? {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'X-PazarNova': '1' },
+          headers: { 'Content-Type': 'application/json', 'X-Kutuva': '1' },
           body: JSON.stringify(data),
         }
       : {},
@@ -164,7 +165,7 @@ function hero() {
     ids
       .filter(byId)
       .map((id, i) =>
-        button('detail:' + id, photo(byId(id)), 'bottle b' + i, 'aria-label="' + label(byId(id)) + '"'),
+        button('detail:' + id, photo(byId(id)), 'bottle b' + i, 'aria-label="' + esc(label(byId(id))) + '"'),
       )
       .join('') +
     '</div>' +
@@ -199,14 +200,16 @@ function card(p) {
     p.id +
     '"><div class="picture">' +
     photo(p, 0, true) +
-    '</div><div class="info"><div class="meta"><span>Tupperware</span>' +
+    '</div><div class="info"><div class="meta"><span>' +
+    esc(p.brand || 'Kutuva') +
+    '</span>' +
     rating(p) +
     '</div><h3>' +
-    p.name +
+    esc(p.name) +
     ' ' +
-    p.volume +
+    esc(p.volume) +
     '</h3><span class="muted">' +
-    p.color +
+    esc(p.color) +
     '</span></div></button>' +
     '<div class="buy"><strong>' +
     money(p.price) +
@@ -303,16 +306,18 @@ function details(p) {
       photo(p) +
       '</div><div class="thumbs">' +
       p.images.map((_, i) => button('photo:' + p.id + ':' + i, photo(p, i), !i ? 'picked' : '')).join('') +
-      '</div></div><div><div class="meta"><span>Tupperware</span>' +
+      '</div></div><div><div class="meta"><span>' +
+      esc(p.brand || 'Kutuva') +
+      '</span>' +
       rating(p) +
       '</div><h2>' +
-      p.name +
+      esc(p.name) +
       ' ' +
-      p.volume +
+      esc(p.volume) +
       '</h2><b>' +
-      p.color +
+      esc(p.color) +
       '</b><p>' +
-      p.description +
+      esc(p.description) +
       '</p>' +
       (other.length > 1
         ? '<label>Renk ve hacim<select id="variant">' +
@@ -324,9 +329,9 @@ function details(p) {
                 '" ' +
                 (x.id === p.id ? 'selected' : '') +
                 '>' +
-                x.color +
+                esc(x.color) +
                 ' · ' +
-                x.volume +
+                esc(x.volume) +
                 '</option>',
             )
             .join('') +
@@ -343,7 +348,7 @@ function details(p) {
       ) +
       button('like:' + p.id, icon('Heart'), 'circle') +
       '</div><p class="fine">Örnek fiyat' +
-      (p.source
+      (/^https?:\/\//i.test(p.source || '')
         ? ' · Puan ve fotoğraflar <a href="' +
           esc(p.source) +
           '" target="_blank" rel="noreferrer">Trendyol</a> ilanından.'
@@ -357,7 +362,9 @@ function details(p) {
   history.replaceState(null, '', url)
 }
 function items() {
-  return Object.entries(cart).map(([id, quantity]) => ({ id: +id, quantity, price: byId(id).price }))
+  return Object.entries(cart)
+    .filter(([id]) => byId(id))
+    .map(([id, quantity]) => ({ id: +id, quantity, price: byId(id).price }))
 }
 function totals() {
   const subtotal = items().reduce((s, i) => s + i.price * i.quantity, 0)
@@ -398,11 +405,11 @@ function basket() {
                 '<div class="row"><div class="picture">' +
                 photo(p) +
                 '</div><div><b>' +
-                p.name +
+                esc(p.name) +
                 ' ' +
-                p.volume +
+                esc(p.volume) +
                 '</b><small>' +
-                p.color +
+                esc(p.color) +
                 '</small><div class="qty">' +
                 button('minus:' + id, icon('Minus'), '', 'aria-label="Azalt"') +
                 quantity +
@@ -426,7 +433,12 @@ function loadCart(key) {
   for (const [id, value] of Object.entries(raw)) {
     const qty = Number(value)
     if (!/^[1-9]\d*$/.test(id) || !Number.isSafeInteger(qty) || qty <= 0) continue
-    if (!products.length || byId(id)) result[id] = Math.min(qty, 10)
+    if (!products.length) {
+      result[id] = Math.min(qty, 10)
+    } else {
+      const p = byId(id)
+      if (p && p.stock > 0) result[id] = Math.min(qty, 10, p.stock)
+    }
   }
   return result
 }
@@ -457,8 +469,14 @@ function restoreCart() {
 }
 function change(id, n) {
   restoreCart()
+  const p = byId(id)
+  if (!p) {
+    delete cart[id]
+    persistCart()
+    return basket()
+  }
   const qty = (cart[id] || 0) + n
-  if (qty > Math.min(10, byId(id).stock))
+  if (qty > Math.min(10, p.stock))
     return panel.open
       ? ($('.error').textContent = 'Bu ürün için adet sınırına ulaştınız.')
       : notice('Adet sınırına ulaştınız.')
@@ -479,7 +497,10 @@ function setIdentity(account) {
   cart = loadCart(scoped('cart'))
   cartInMemory = false
   for (const [id, qty] of Object.entries(guestCart)) {
-    cart[id] = Math.min(10, (cart[id] || 0) + qty)
+    const p = byId(id)
+    if (products.length && (!p || p.stock <= 0)) continue
+    const limit = products.length ? Math.min(10, p.stock) : 10
+    cart[id] = Math.min(limit, (cart[id] || 0) + qty)
   }
   likes = [...new Set([...read(scoped('likes'), []), ...guestLikes])]
   if (!before && (Object.keys(guestCart).length || guestLikes.length)) {
@@ -498,6 +519,7 @@ const workspace = makeWorkspace({
   icon,
   money,
   notice,
+  pic,
   changed: refresh,
   orders,
   finishAuth: (account) => {
@@ -513,46 +535,111 @@ function account(register = false) {
   panel.close()
   workspace.go(register ? 'kayit' : 'hesabim')
 }
-function checkout() {
+const statusText = {
+  preparing: 'Hazırlanıyor',
+  packed: 'Paketlendi',
+  shipped: 'Kargoda',
+  delivered: 'Teslim edildi',
+  cancelled: 'İptal edildi',
+  returned: 'İade edildi',
+}
+function orderStatus(o) {
+  if (o.cancelled) return statusText.cancelled
+  if (o.status && statusText[o.status]) return statusText[o.status]
+  return o.packed ? statusText.packed : statusText.preparing
+}
+function parseAddress(raw) {
+  if (!raw) return null
+  try {
+    return typeof raw === 'string' ? JSON.parse(raw) : raw
+  } catch {
+    return null
+  }
+}
+async function checkout() {
   if (!items().length) return basket()
   if (!demo && !email) {
     returnCheckout = true
     return account()
   }
+  let addressHtml = '<p>Örnek teslimat adresi · Kadıköy, İstanbul</p>'
+  if (!demo) {
+    const addrs = await api('addresses').catch(() => [])
+    if (addrs.length) {
+      addressHtml =
+        '<label>Teslimat adresi<select id="checkout-address">' +
+        addrs
+          .map(
+            (a) =>
+              '<option value="' +
+              a.id +
+              '" ' +
+              (a.isDefault ? 'selected' : '') +
+              '>' +
+              esc(a.title + ' — ' + a.recipient + ' (' + a.district + '/' + a.city + ')') +
+              '</option>',
+          )
+          .join('') +
+        '</select></label><p class="fine"><a href="#adresler" data-action="close">Adresleri yönet</a></p>'
+    } else {
+      addressHtml =
+        '<p>Kayıtlı teslimat adresiniz yok. <a href="#adresler" data-action="close">Adres ekleyin</a> veya deneme siparişi olarak devam edin.</p>'
+    }
+  }
   openPanel(
     'Siparişi onayla',
-    '<p class="hint">Deneme siparişi · Gerçek ödeme ve teslimat yapılmaz.</p><h3>Teslimat</h3><p>Örnek teslimat adresi · Kadıköy, İstanbul</p><h3>Ödeme</h3><p>Simülasyon · Kart bilgisi gerekmez.</p>' +
+    '<p class="hint">Deneme siparişi · Gerçek ödeme ve teslimat yapılmaz.</p><h3>Teslimat</h3>' +
+      addressHtml +
+      '<h3>Ödeme</h3><p>Simülasyon · Kart bilgisi gerekmez.</p>' +
       items()
-        .map((i) => '<p>' + i.quantity + ' × ' + label(byId(i.id)) + '</p>')
+        .map((i) => '<p>' + i.quantity + ' × ' + esc(label(byId(i.id))) + '</p>')
         .join('') +
       totals().html +
+      '<p class="fine">Devam ederek <a href="#on-bilgilendirme" data-action="close">Ön Bilgilendirme</a> ve <a href="#mesafeli-satis" data-action="close">Mesafeli Satış</a> koşullarını onaylarsınız.</p>' +
       button('place', 'Deneme siparişini tamamla', 'primary full') +
       button('cart', 'Sepete dön', 'link full'),
   )
+}
+const paymentText = {
+  pending: 'Ödeme bekliyor',
+  paid: 'Ödendi',
+  failed: 'Ödeme başarısız',
+  partially_refunded: 'Kısmi iade',
+  refunded: 'İade edildi',
+  simulated: 'Simülasyon',
 }
 async function place() {
   if (!items().length) return
   const id = read(scoped('request'), null) || crypto.randomUUID()
   save(scoped('request'), id)
   const lines = items()
+  const addrEl = $('#checkout-address')
+  const addressId = addrEl ? Number(addrEl.value) || null : null
+  let created = null
   if (demo) {
     const orders = read(orderKey(), [])
     if (!orders.some((o) => o.id === id))
       save(orderKey(), [
-        { id, lines: JSON.stringify(lines), created: new Date(), total: totals().total },
+        { id, lines: JSON.stringify(lines), created: new Date(), total: totals().total, status: 'preparing' },
         ...orders,
       ])
-  } else await api('orders/', { id, items: lines })
+  } else created = await api('orders/', { id, items: lines, addressId })
   cart = {}
   persistCart()
+  const payUrl = created?.checkoutUrl && /^https?:\/\//i.test(created.checkoutUrl) ? created.checkoutUrl : ''
   openPanel(
-    'Sipariş alındı',
+    payUrl ? '3D Secure Ödeme' : 'Sipariş alındı',
     '<div class="empty">' +
       icon('CircleCheck') +
-      '<h3>Deneme siparişiniz oluşturuldu.</h3><p>Sipariş no. ' +
+      '<h3>' +
+      (payUrl ? 'Siparişiniz oluşturuldu, ödeme bekleniyor.' : 'Deneme siparişiniz oluşturuldu.') +
+      '</h3><p>Sipariş no. ' +
       id.slice(0, 8).toUpperCase() +
       '</p>' +
-      button('orders', 'Siparişlerim', 'primary') +
+      (payUrl
+        ? '<a class="primary full" href="' + esc(payUrl) + '">3D Secure Ödemeye Geç</a>' +
+          button('orders', 'Siparişlerim', 'link full')
+        : button('orders', 'Siparişlerim', 'primary')) +
       '</div>',
   )
   if (!demo) await refresh()
@@ -563,24 +650,39 @@ async function orders() {
   openPanel(
     'Siparişlerim',
     list
-      .map(
-        (o) =>
+      .map((o) => {
+        const addr = parseAddress(o.shippingAddress)
+        const canCancel = !o.cancelled && !o.packed && (!o.status || o.status === 'preparing')
+        const payLabel = o.paymentStatus ? paymentText[o.paymentStatus] || o.paymentStatus : ''
+        const payUrl =
+          o.paymentStatus === 'pending' && o.checkoutUrl && /^https?:\/\//i.test(o.checkoutUrl)
+            ? o.checkoutUrl
+            : ''
+        return (
           '<section class="order"><b>#' +
           esc(o.id.slice(0, 8).toUpperCase()) +
           ' · ' +
           new Date(o.created).toLocaleDateString('tr-TR') +
           '</b><p>' +
-          (o.cancelled ? 'İptal edildi' : 'Deneme siparişi') +
+          esc(orderStatus(o)) +
+          (payLabel ? ' · Ödeme: ' + esc(payLabel) : '') +
+          (o.carrier && o.trackingNo ? ' · ' + esc(o.carrier + ' (' + o.trackingNo + ')') : '') +
           '</p>' +
+          (o.refundedKurus > 0 ? '<p class="fine">İade edilen: ' + money(o.refundedKurus) + '</p>' : '') +
+          (addr
+            ? '<p class="fine">' + esc(addr.recipient + ' · ' + addr.district + '/' + addr.city + ' — ' + addr.line) + '</p>'
+            : '') +
           JSON.parse(o.lines)
-            .map((i) => '<p>' + Number(i.quantity) + ' × ' + label(byId(i.id)) + '</p>')
+            .map((i) => '<p>' + Number(i.quantity) + ' × ' + esc(label(byId(i.id))) + '</p>')
             .join('') +
           '<b>' +
           money(o.total) +
           '</b>' +
-          (o.cancelled ? '' : button('cancel:' + esc(o.id), 'Siparişi iptal et', 'link full')) +
-          '</section>',
-      )
+          (payUrl ? '<a class="primary full" href="' + esc(payUrl) + '">3D Secure Ödemeyi Tamamla</a>' : '') +
+          (canCancel ? button('cancel:' + esc(o.id), 'Siparişi iptal et', 'link full') : '') +
+          '</section>'
+        )
+      })
       .join('') || '<p>Henüz bir siparişiniz yok.</p>',
   )
 }
@@ -612,7 +714,7 @@ function matches(term) {
     norm(term)
       .trim()
       .split(/\s+/)
-      .every((w) => norm('Tupperware ' + label(p) + ' ' + p.category).includes(w)),
+      .every((w) => norm((p.brand || '') + ' ' + label(p) + ' ' + p.category).includes(w)),
   )
 }
 q.oninput = () => {
@@ -621,7 +723,7 @@ q.oninput = () => {
   hits.innerHTML =
     matches(s)
       .slice(0, 5)
-      .map((p) => button('detail:' + p.id, '<div class="picture">' + photo(p) + '</div>' + label(p)))
+      .map((p) => button('detail:' + p.id, '<div class="picture">' + photo(p) + '</div>' + esc(label(p))))
       .join('') || '<p>Eşleşen ürün bulunamadı.</p>'
 }
 q.onkeydown = (e) => {
@@ -635,7 +737,7 @@ $('#search').onsubmit = async (e) => {
   const run = ++searchRun
   shown = matches(term)
   list(7)
-  if (!demo && !connected) {
+  if (!demo) {
     const rows = await api('products?q=' + encodeURIComponent(term)).catch(() => [])
     if (run === searchRun && filter === 7 && rows.length) {
       shown = rows.map((x) => byId(x.id)).filter(Boolean)
@@ -720,7 +822,7 @@ document.addEventListener('click', (e) => {
         break
 
       case 'checkout':
-        checkout()
+        await checkout()
         break
       case 'place':
         await place()
@@ -751,7 +853,7 @@ document.addEventListener('click', (e) => {
       case 'help':
         openPanel(
           'Yardım ve kaynaklar',
-          '<h3>Mağaza nasıl çalışıyor?</h3><p>PazarNova bağımsız bir Tupperware mağazasıdır. Gerçek ödeme, teslimat veya iade yapılmaz. Deneme siparişinizi Siparişlerim bölümünden iptal edebilirsiniz.</p><h3>Kargo ne kadar?</h3><p>1.000 TL altındaki deneme siparişlerinde 49,90 TL kargo hesaplanır.</p><h3>Ürün bilgileri</h3><p>Çok satanlar listesi 12 Aralık 2026 tarihinde <a href="https://satisanaliz.com/araclar/marka/tupperware" target="_blank" rel="noreferrer">SatışAnaliz</a> üzerinden alınan üç günlük Trendyol tahminlerine dayanır. Fiyat, görsel ve puanlar için ürün detayındaki kaynak bağlantısına bakabilirsiniz.</p><p>Sepet ve favoriler bu tarayıcıya kaydedilir.</p>',
+          '<h3>Mağaza nasıl çalışıyor?</h3><p>Kutuva bağımsız bir saklama, matara ve mutfak seçkisidir. Gerçek ödeme, teslimat veya iade yapılmaz. Deneme siparişinizi Siparişlerim bölümünden (paketlenmeden önce) iptal edebilirsiniz.</p><h3>Kargo ne kadar?</h3><p>1.000 TL altındaki deneme siparişlerinde 49,90 TL kargo hesaplanır.</p><h3>Ürün bilgileri</h3><p>Başlangıç kataloğu 12 Aralık 2026 tarihli örnek verilere dayanır. Fiyat, görsel ve puanlar için ürün detayındaki kaynak bağlantısına bakabilirsiniz.</p><p>Sepet ve favoriler bu tarayıcıya kaydedilir.</p>',
         )
         break
     }
@@ -760,40 +862,45 @@ document.addEventListener('click', (e) => {
 async function refresh() {
   products = (await api('products')).map((p) => ({
     ...p,
-    name: esc(p.name),
-    description: esc(p.description),
-    color: esc(p.color),
-    volume: esc(p.volume),
     local: localPhotos && !!p.source && p.id <= 12,
-    images: p.images.map((url) => esc(url)),
   }))
   shown = matches(term)
   likes = likes.filter((id) => byId(id))
-  const missing = Object.keys(cart).filter((id) => !byId(id))
+  const missing = Object.keys(cart).filter((id) => {
+    const p = byId(id)
+    return !p || p.stock <= 0
+  })
+  let changedCart = false
   if (missing.length) {
     for (const id of missing) delete cart[id]
-    persistCart()
+    changedCart = true
   }
+  for (const [id, qty] of Object.entries(cart)) {
+    const cap = Math.min(10, byId(id).stock)
+    if (qty > cap) {
+      cart[id] = cap
+      changedCart = true
+    }
+  }
+  if (changedCart) persistCart()
   render()
 }
 let localPhotos = false
 try {
-  if (demo) $('#store-mode').textContent = 'Tarayıcı demosu'
-  await initCloud()
-  if (connected) $('#store-mode').textContent = 'Supabase bağlantılı mağaza'
+  $('#store-mode').textContent = demo ? 'Tarayıcı demosu' : 'ASP.NET Core mağaza'
   const current = await api('me')
   cart = loadCart('cart')
   setIdentity(current)
   workspace.update(current)
   updateBadge()
-  if (!demo && !connected) localPhotos = (await fetch('photos/1-0.jpg', { method: 'HEAD' })).ok
+  if (!demo) localPhotos = (await fetch('photos/1-0.jpg', { method: 'HEAD' })).ok
   await refresh()
   window.addEventListener('storage', (event) => {
-    if (demo && event.key === 'pn.demo.user') {
+    if (demo && event.key === 'kt.demo.user') {
       // Don't keep the previous profile's cart or permissions visible after a switch.
       if (event.newValue === null || event.newValue === 'null') location.replace(location.pathname)
       else location.reload()
-    } else if (event.key === 'pn.' + scoped('cart') || event.key === null) {
+    } else if (event.key === 'kt.' + scoped('cart') || event.key === null) {
       restoreCart()
     }
   })

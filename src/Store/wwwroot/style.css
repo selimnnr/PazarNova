@@ -116,7 +116,7 @@ footer .logo{font-size:22px}footer img{width:30px!important}
 body:has(dialog[open]){overflow:hidden}
 dialog{border:0;color:inherit;padding:27px;border-radius:22px;max-width:94vw;width:480px;max-height:90dvh;overscroll-behavior:contain}
 dialog.wide{width:840px}
-dialog::backdrop{background:#092a2573;backdrop-filter:blur(4px)}
+dialog::backdrop{background:#092a2573}
 .panelhead{margin-bottom:24px}
 .panelhead h2,dialog h2{font-size:24px;letter-spacing:-.85px}
 .panelhead button,#filters .circle{border:1px solid var(--line)}
@@ -136,8 +136,8 @@ dialog h3{margin-top:20px}
 .actions .primary{flex:1}
 .actions .circle{border:1px solid var(--line);width:46px;height:46px}
 .fine{font-size:12px}
-#auth input,select{background:white;border-radius:11px;padding:11px;border:1px solid #cddbd6;min-height:42px;font-size:14px}
-#auth input,label select{display:block;width:100%;margin-top:7px;font-weight:450}
+select{background:white;border-radius:11px;padding:11px;border:1px solid #cddbd6;min-height:42px;font-size:14px}
+label select{display:block;width:100%;margin-top:7px;font-weight:450}
 label{display:block;font-weight:600;margin:16px 0}
 .full{width:100%;margin-top:16px}
 .link.full{min-height:32px}

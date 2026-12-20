@@ -1,6 +1,6 @@
-// Public sandbox only. No demo identity or role is accepted by either real backend.
-const read = (key, initial) => JSON.parse(localStorage.getItem('pn.demo.' + key) || 'null') ?? initial
-const write = (key, value) => localStorage.setItem('pn.demo.' + key, JSON.stringify(value))
+// Public sandbox only. No demo identity or role is accepted by the real backend.
+const read = (key, initial) => JSON.parse(localStorage.getItem('kt.demo.' + key) || 'null') ?? initial
+const write = (key, value) => localStorage.setItem('kt.demo.' + key, JSON.stringify(value))
 const accounts = () =>
   read('accounts', [
     { id: 'buyer', name: 'Deniz', role: 'customer', email: 'deniz@example.com' },
@@ -49,7 +49,7 @@ export async function demoApi(path, data) {
   }
   if (!catalog) catalog = await fetch('catalog.json').then((r) => r.json())
   const overrides = read('listings', [])
-  let all = catalog.map((p) => ({ ...p, active: true, seller: 'seller' }))
+  let all = catalog.map((p) => ({ brand: 'Tupperware', ...p, active: true, seller: 'seller' }))
   for (let p of overrides) all = [...all.filter((x) => x.id !== p.id), p]
   all.sort((a, b) => a.id - b.id)
   if (path === 'products') return all.filter((p) => p.active)

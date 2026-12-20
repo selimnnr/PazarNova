@@ -1,0 +1,11 @@
+{
+  "name": "kutuva",
+  "private": true,
+  "scripts": {
+    "test:storefront": "node tests/storefront.cjs",
+    "test:management": "node tests/management.cjs"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.66.0"
+  }
+}

@@ -90,8 +90,13 @@ async function verify(browser, width) {
   }
 }
 
+const launchOptions =
+  process.env.PW_CHANNEL || process.platform === 'win32'
+    ? { channel: process.env.PW_CHANNEL || 'msedge', headless: true }
+    : { headless: true }
+
 ;(async () => {
-  const browser = await chromium.launch({ channel: 'msedge', headless: true })
+  const browser = await chromium.launch(launchOptions)
   try {
     await Promise.all([1366, 390].map((width) => verify(browser, width)))
   } finally {

@@ -1,10 +1,14 @@
 name: Store checks
-on: [push, workflow_dispatch]
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
   verify:
-    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -15,22 +19,14 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: node --test tests/connect.test.mjs
-      - run: dotnet test -c Release
-      - name: Check distributed order processing
+      - run: npm install --no-audit --no-fund
+      - run: npx playwright-core install chromium
+      - run: dotnet test Kutuva.slnx -c Release
+      - name: Check PostgreSQL container stack and storefront UI
         run: |
           export STORE_PASSWORD="$(openssl rand -hex 24)"
           echo "::add-mask::$STORE_PASSWORD"
           docker compose up -d --build
-          docker compose exec -T db createdb -U store pn_policy_test
-          node supabase/seed.mjs > "$RUNNER_TEMP/pn-seed.sql"
-          cat tests/postgres/fixture.sql supabase/001_store.sql "$RUNNER_TEMP/pn-seed.sql" tests/postgres/policies.sql |
-            docker compose exec -T db psql -U store -d pn_policy_test -v ON_ERROR_STOP=1
-          docker compose exec -T db mkdir -p /tmp/tests/postgres /tmp/supabase
-          docker compose cp tests/postgres/owner.sql db:/tmp/tests/postgres/owner.sql
-          docker compose cp supabase/002_owner.sql db:/tmp/supabase/002_owner.sql
-          docker compose exec -T db psql -U store -d pn_policy_test -v ON_ERROR_STOP=1 -f /tmp/tests/postgres/owner.sql
-          docker compose cp tests/postgres/access.sql db:/tmp/tests/postgres/access.sql
-          docker compose cp supabase/003_access.sql db:/tmp/supabase/003_access.sql
-          docker compose exec -T db psql -U store -d pn_policy_test -v ON_ERROR_STOP=1 -f /tmp/tests/postgres/access.sql
-          bash tests/smoke.sh || { docker compose logs --tail 50 store reports; exit 1; }
+          bash tests/smoke.sh || { docker compose logs --tail 50 store db; exit 1; }
+          npm run test:storefront
+          npm run test:management

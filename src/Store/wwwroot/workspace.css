@@ -382,141 +382,6 @@
 #workspace .edit .primary {
   margin: 0;
 }
-@media (max-width: 960px) {
-  .dash {
-    grid-template-columns: 1fr;
-    gap: 20px;
-  }
-  .identity {
-    padding: 0 0 12px;
-  }
-  .sidenav {
-    display: flex;
-    overflow: auto;
-    white-space: nowrap;
-  }
-  .dash .examples {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    flex-wrap: wrap;
-    margin: 14px 0 0;
-    padding: 10px;
-  }
-  .dash .examples > div {
-    margin: 0;
-  }
-  .dash .examples small {
-    display: none;
-  }
-  .intro {
-    padding: 36px 24px;
-  }
-  .signin {
-    padding: 28px;
-  }
-}
-@media (max-width: 680px) {
-  .bar .wrap > div {
-    display: flex;
-  }
-  .bar .wrap > div button {
-    display: none;
-  }
-  .bar .wrap {
-    justify-content: space-between;
-  }
-  .bar .wrap > span {
-    font-size: 0;
-    gap: 0;
-  }
-  .bar .wrap > span:after {
-    content: '1.000 TL üzeri ücretsiz kargo';
-    font-size: 10px;
-    margin-left: 6px;
-  }
-  .bar .sell {
-    font-size: 11px;
-  }
-  #workspace {
-    padding: 16px 0 36px;
-  }
-  .access {
-    grid-template-columns: 1fr;
-  }
-  .intro {
-    display: none;
-  }
-  .signin {
-    padding: 20px;
-  }
-  .metrics {
-    gap: 7px;
-  }
-  .metrics section {
-    padding: 12px 9px;
-    border-radius: 12px;
-  }
-  .metrics small {
-    font-size: 11px;
-  }
-  .metrics strong {
-    font-size: 21px;
-  }
-  #workspace .sidenav > * {
-    padding: 10px 12px;
-    gap: 6px;
-    font-size: 13px;
-  }
-  #workspace .primary {
-    font-size: 13px;
-    padding: 0 14px;
-    gap: 8px;
-  }
-  .paper {
-    padding: 15px;
-  }
-  .worktitle h2 {
-    font-size: 21px;
-  }
-  #workspace #find-item {
-    max-width: 100%;
-  }
-  .stockrow {
-    grid-template-columns: 50px minmax(0, 1fr) auto;
-    gap: 10px;
-    font-size: 12px;
-  }
-  .stockrow img {
-    width: 50px;
-    height: 62px;
-    grid-row: span 2;
-  }
-  .stockrow .pill {
-    justify-self: start;
-    font-size: 11px;
-  }
-  .stockrow .link {
-    font-size: 12px;
-  }
-  .edit {
-    grid-template-columns: 1fr;
-    gap: 18px;
-  }
-  #preview {
-    height: 160px;
-    width: 100%;
-  }
-  .dash aside {
-    min-width: 0;
-  }
-  #workspace input:not([type='checkbox']),
-  #workspace textarea,
-  #workspace select {
-    font-size: 16px;
-  }
-}
-
 #workspace .examples small {
   font-size: 11px;
 }
@@ -541,29 +406,6 @@
   color: var(--deep);
   margin-right: 8px;
   cursor: pointer;
-}
-@media (max-width: 680px) {
-  #workspace .sidenav {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 2px;
-  }
-  #workspace .sidenav > * {
-    padding: 8px;
-    font-size: 12px;
-  }
-  #workspace .dash .examples small {
-    display: none;
-  }
-  #workspace .dash .examples {
-    gap: 6px;
-  }
-  .sidenav .icon {
-    height: 16px;
-  }
-  .stockrow > div:nth-child(3) {
-    text-align: right;
-  }
 }
 
 /* Keep seller tools reachable without scrolling through categories. */
@@ -605,48 +447,6 @@
 }
 .tools #count.has-items {
   background: #c74a28;
-}
-dialog::backdrop {
-  backdrop-filter: none;
-}
-@media (max-width: 900px) {
-  .bar .wrap > div {
-    gap: 14px;
-  }
-  .bar .wrap > span {
-    font-size: 11px;
-  }
-}
-@media (max-width: 800px) {
-  .bar .wrap > div button {
-    display: none;
-  }
-}
-@media (max-width: 680px) {
-  .bar .wrap > span {
-    font-size: 0;
-  }
-  .bar .wrap > span:after {
-    content: '1.000 TL+ kargo ücretsiz';
-  }
-  .bar .new-product {
-    padding: 6px 9px;
-    font-size: 11px;
-  }
-  .bar .wrap > div {
-    gap: 10px;
-  }
-  .bar .sell {
-    gap: 5px;
-  }
-  .tools {
-    padding-right: 13px;
-  }
-}
-@media (max-width: 375px) {
-  .bar .wrap > span:after {
-    content: '1.000 TL+';
-  }
 }
 
 .manage .roster {
@@ -776,6 +576,54 @@ dialog::backdrop {
   overflow-wrap: anywhere;
   font-size: clamp(17px, 2vw, 25px);
 }
+
+footer .foot-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  align-items: center;
+  font-size: 13px;
+}
+.addr-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+  flex-wrap: wrap;
+}
+.addr-row > div:first-child {
+  flex: 1 1 220px;
+}
+.addr-actions {
+  display: flex;
+  gap: 8px;
+}
+.ops-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  flex: 1 1 280px;
+}
+#workspace .ops-controls select,
+#workspace .ops-controls input {
+  width: auto;
+  flex: 1 1 120px;
+  margin: 0;
+  padding: 9px 10px;
+}
+.legal h3 {
+  margin-top: 18px;
+}
+.legal ul {
+  margin: 8px 0 0;
+  padding-left: 20px;
+  line-height: 1.65;
+  color: #546760;
+}
+
 @media (max-width: 1050px) {
   .member summary {
     grid-template-columns: 1fr auto 12px;
@@ -791,7 +639,172 @@ dialog::backdrop {
     grid-template-columns: repeat(2, 1fr);
   }
 }
+@media (max-width: 960px) {
+  .dash {
+    grid-template-columns: 1fr;
+    gap: 20px;
+  }
+  .identity {
+    padding: 0 0 12px;
+  }
+  .sidenav {
+    display: flex;
+    overflow: auto;
+    white-space: nowrap;
+  }
+  .dash .examples {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin: 14px 0 0;
+    padding: 10px;
+  }
+  .dash .examples > div {
+    margin: 0;
+  }
+  .dash .examples small {
+    display: none;
+  }
+  .intro {
+    padding: 36px 24px;
+  }
+  .signin {
+    padding: 28px;
+  }
+}
+@media (max-width: 900px) {
+  .bar .wrap > div {
+    gap: 14px;
+  }
+  .bar .wrap > span {
+    font-size: 11px;
+  }
+}
+@media (max-width: 800px) {
+  .bar .wrap > div button {
+    display: none;
+  }
+}
 @media (max-width: 680px) {
+  .bar .wrap {
+    justify-content: space-between;
+  }
+  .bar .wrap > div {
+    display: flex;
+    gap: 10px;
+  }
+  .bar .wrap > span {
+    font-size: 0;
+    gap: 0;
+  }
+  .bar .wrap > span:after {
+    content: '1.000 TL+ kargo ücretsiz';
+    font-size: 10px;
+    margin-left: 6px;
+  }
+  .bar .sell {
+    font-size: 11px;
+    gap: 5px;
+  }
+  .bar .new-product {
+    padding: 6px 9px;
+    font-size: 11px;
+  }
+  .tools {
+    padding-right: 13px;
+  }
+  #workspace {
+    padding: 16px 0 36px;
+  }
+  .access {
+    grid-template-columns: 1fr;
+  }
+  .intro {
+    display: none;
+  }
+  .signin {
+    padding: 20px;
+  }
+  .metrics {
+    gap: 7px;
+  }
+  .metrics section {
+    padding: 12px 9px;
+    border-radius: 12px;
+  }
+  .metrics small {
+    font-size: 11px;
+  }
+  .metrics strong {
+    font-size: 21px;
+  }
+  #workspace .sidenav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px;
+  }
+  #workspace .sidenav > * {
+    padding: 8px;
+    gap: 6px;
+    font-size: 12px;
+  }
+  .sidenav .icon {
+    height: 16px;
+  }
+  #workspace .dash .examples {
+    gap: 6px;
+  }
+  #workspace .primary {
+    font-size: 13px;
+    padding: 0 14px;
+    gap: 8px;
+  }
+  .paper {
+    padding: 15px;
+  }
+  .worktitle h2 {
+    font-size: 21px;
+  }
+  #workspace #find-item {
+    max-width: 100%;
+  }
+  .stockrow {
+    grid-template-columns: 50px minmax(0, 1fr) auto;
+    gap: 10px;
+    font-size: 12px;
+  }
+  .stockrow img {
+    width: 50px;
+    height: 62px;
+    grid-row: span 2;
+  }
+  .stockrow > div:nth-child(3) {
+    text-align: right;
+  }
+  .stockrow .pill {
+    justify-self: start;
+    font-size: 11px;
+  }
+  .stockrow .link {
+    font-size: 12px;
+  }
+  .edit {
+    grid-template-columns: 1fr;
+    gap: 18px;
+  }
+  #preview {
+    height: 160px;
+    width: 100%;
+  }
+  .dash aside {
+    min-width: 0;
+  }
+  #workspace input:not([type='checkbox']),
+  #workspace textarea,
+  #workspace select {
+    font-size: 16px;
+  }
   .manage .roster {
     padding: 4px 12px;
   }
@@ -813,5 +826,10 @@ dialog::backdrop {
   }
   .manage .metrics section {
     padding: 10px;
+  }
+}
+@media (max-width: 375px) {
+  .bar .wrap > span:after {
+    content: '1.000 TL+';
   }
 }
