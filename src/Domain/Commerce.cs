@@ -106,6 +106,8 @@ public sealed class ShopProfile
     public string Name { get; set; } = "";
     public string Shop { get; set; } = "";
     public string Role { get; set; } = Roles.Customer;
+    public string Iban { get; set; } = "";
+    public string SubMerchantKey { get; set; } = "";
     public bool Suspended { get; set; }
     public bool TestAccount { get; set; }
     public DateTime Created { get; set; } = DateTime.UtcNow;

@@ -66,6 +66,19 @@ public sealed class OrderRepository(StoreDb db, IPaymentGateway payments) : IOrd
             subtotal = checked(subtotal + lineGross);
             splits.Add(new PaymentSplitItem(string.IsNullOrWhiteSpace(product.SellerId) ? "platform" : product.SellerId, lineGross));
         }
+        var sellerIds = splits.Select(s => s.SellerId).Where(id => id != "platform").Distinct().ToList();
+        if (sellerIds.Count > 0)
+        {
+            var subKeys = await db.Profiles.AsNoTracking()
+                .Where(p => sellerIds.Contains(p.Id) && p.SubMerchantKey != "")
+                .ToDictionaryAsync(p => p.Id, p => p.SubMerchantKey, ct);
+            if (subKeys.Count > 0)
+            {
+                splits = splits.Select(s => subKeys.TryGetValue(s.SellerId, out var key)
+                    ? s with { SubMerchantKey = key }
+                    : s).ToList();
+            }
+        }
         int shipping = Purchase.Delivery(subtotal);
         var order = new Purchase
         {

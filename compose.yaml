@@ -10,6 +10,10 @@ services:
     environment:
       ConnectionStrings__Postgres: Host=db;Database=kutuva;Username=store;Password=${STORE_PASSWORD:?Set STORE_PASSWORD}
       PublicUrl: ${PUBLIC_URL:-http://127.0.0.1:5080}
+      TrustProxy: ${TRUST_PROXY:-false}
+      Catalog__SeedDemo: ${CATALOG_SEED_DEMO:-true}
+      Auth__RequireEmailVerification: ${REQUIRE_EMAIL_VERIFICATION:-false}
+      Seo__AllowIndexing: ${SEO_ALLOW_INDEXING:-false}
       Smtp__Host: ${SMTP_HOST:-}
       Smtp__Port: ${SMTP_PORT:-587}
       Smtp__User: ${SMTP_USER:-}
@@ -20,9 +24,18 @@ services:
       Media__AccessKey: ${MEDIA_ACCESS_KEY:-}
       Media__SecretKey: ${MEDIA_SECRET_KEY:-}
       Media__Region: ${MEDIA_REGION:-auto}
+      Media__PublicBaseUrl: ${MEDIA_PUBLIC_BASE_URL:-}
       Payment__ServiceUrl: http://payments:8080
       Payment__Provider: ${PAYMENT_PROVIDER:-simulator}
       Payment__SharedSecret: ${PAYMENT_SHARED_SECRET:-${STORE_PASSWORD}}
+      Legal__CompanyName: ${LEGAL_COMPANY_NAME:-}
+      Legal__Mersis: ${LEGAL_MERSIS:-}
+      Legal__TaxOffice: ${LEGAL_TAX_OFFICE:-}
+      Legal__TaxId: ${LEGAL_TAX_ID:-}
+      Legal__Address: ${LEGAL_ADDRESS:-}
+      Legal__Email: ${LEGAL_EMAIL:-}
+      Legal__Phone: ${LEGAL_PHONE:-}
+      Legal__Kep: ${LEGAL_KEP:-}
     depends_on:
       db: {condition: service_healthy}
       payments: {condition: service_started}
@@ -35,6 +48,7 @@ services:
     volumes: ["paymentsdata:/app/data"]
     environment:
       ConnectionStrings__Postgres: Host=db;Database=kutuva_payments;Username=store;Password=${STORE_PASSWORD:?Set STORE_PASSWORD}
+      TrustProxy: ${TRUST_PROXY:-false}
       Payment__Provider: ${PAYMENT_PROVIDER:-simulator}
       Payment__SharedSecret: ${PAYMENT_SHARED_SECRET:-${STORE_PASSWORD}}
       Payment__PublicUrl: ${PAYMENT_PUBLIC_URL:-http://127.0.0.1:5082}

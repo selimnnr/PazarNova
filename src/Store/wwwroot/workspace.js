@@ -1,24 +1,36 @@
-import { roles, staffLinks, management } from './management.js?v=12'
+import { roles, staffLinks, management } from './management.js?v=13'
 const operator = (role) => ['admin', 'super_admin'].includes(role)
 const staffOnly = (role) => ['warehouse', 'finance', 'support'].includes(role)
 const categories = ['Suluk & Matara', 'Saklama Kapları', 'Hazırlık', 'Beslenme Kutuları']
-const legalPages = {
-  kvkk: {
-    title: 'KVKK Aydınlatma Metni',
-    body: '<p><strong>Veri Sorumlusu:</strong> [Şirket Ünvanı] (Kutuva) · [Adres] · [E-posta]</p><h3>İşlenen Kişisel Veriler</h3><p>Üyelik, sipariş, fatura ve teslimat süreçlerinin yürütülmesi amacıyla ad-soyad, e-posta, telefon, teslimat/fatura adresi ve işlem güvenliği kayıtları 6698 sayılı KVKK kapsamında işlenir.</p><h3>Aktarım ve Saklama</h3><p>Veriler yalnızca yasal yükümlülükler ile ödeme, kargo ve e-fatura hizmetlerinin yerine getirilmesi amacıyla ilgili iş ortaklarıyla paylaşılır ve mevzuattaki süreler boyunca saklanır.</p><h3>Haklarınız</h3><p>KVKK madde 11 kapsamındaki bilgi talep etme, düzeltme, silme ve itiraz haklarınız için [kvkk@kutuva.com] adresinden başvurabilirsiniz.</p>',
-  },
-  'mesafeli-satis': {
-    title: 'Mesafeli Satış Sözleşmesi (Şablon)',
-    body: '<p><strong>Satıcı:</strong> [Şirket Ünvanı] · MERSİS: [MERSİS No] · Adres: [Ticari Adres]</p><h3>Konu ve Kapsam</h3><p>Bu sözleşme, Alıcı’nın Kutuva üzerinden elektronik ortamda sipariş verdiği ürünlerin satışı ve teslimine ilişkin 6502 sayılı Tüketicinin Korunması Hakkında Kanun ve Mesafeli Sözleşmeler Yönetmeliği hükümlerini düzenler.</p><h3>Teslimat ve Ödeme</h3><p>Ürünler yasal en geç 30 günlük süre içinde, alıcının siparişte belirttiği teslimat adresine anlaşmalı kargo firması aracılığıyla ulaştırılır. 1.000 TL ve üzeri siparişlerde kargo ücretsizdir.</p><h3>Cayma Hakkı</h3><p>Alıcı, ürünü teslim aldığı tarihten itibaren 14 gün içinde herhangi bir gerekçe göstermeksizin cayma hakkını kullanabilir. Hijyen ve kişiye özel ürünlerde mevzuat istisnaları geçerlidir.</p>',
-  },
-  'iade-kosullari': {
-    title: 'İptal ve İade Koşulları',
-    body: '<h3>Sipariş İptali</h3><p>Siparişiniz henüz <strong>Hazırlanıyor</strong> aşamasındayken (paketlenmeden önce) Siparişlerim ekranından tek tıkla iptal edebilirsiniz.</p><h3>İade Süreci</h3><ul><li>Teslimattan itibaren 14 gün içinde kullanılmamış, ambalajı ve aksesuarları eksiksiz ürünlerde iade hakkı bulunur.</li><li>İade talebiniz onaylandığında kargo iade kodu iletilir; ürün depoya ulaştıktan sonra en geç 14 gün içinde ödeme yöntemine iade yapılır.</li><li>Hasarlı veya eksik teslimatlarda kargo görevlisiyle tutanak tutularak destek ekibimize ulaşılması önerilir.</li></ul>',
-  },
-  'on-bilgilendirme': {
-    title: 'Ön Bilgilendirme Formu (Şablon)',
-    body: '<p><strong>Satıcı Bilgileri:</strong> [Şirket Ünvanı] · [Vergi Dairesi / VKN] · [Telefon] · [E-posta]</p><h3>Ürün, Fiyat ve Kargo</h3><p>Sipariş edilen ürünlerin cinsi, miktarı, vergiler dahil toplam satış bedeli ve kargo ücreti sipariş onay ekranında açıkça gösterilir.</p><h3>Ödeme ve İfa</h3><p>Ödeme onayı ardından sipariş hazırlanır ve takip numarası Siparişlerim ekranında paylaşılır. Uyuşmazlıklarda Tüketici Hakem Heyetleri ve Tüketici Mahkemeleri yetkilidir.</p>',
-  },
+const legalKeys = ['kvkk', 'mesafeli-satis', 'iade-kosullari', 'on-bilgilendirme']
+function buildLegalPage(key, legal = {}) {
+  const f = (v, fallback) => esc(v || fallback)
+  const company = f(legal.companyName, '[Şirket Ünvanı]')
+  const mersis = f(legal.mersis, '[MERSİS No]')
+  const tax = f([legal.taxOffice, legal.taxId].filter(Boolean).join(' / '), '[Vergi Dairesi / VKN]')
+  const address = f(legal.address, '[Ticari Adres]')
+  const emailAddr = f(legal.email, '[destek@kutuva.com]')
+  const phone = f(legal.phone, '[Telefon]')
+  const kep = legal.kep ? ' · KEP: ' + esc(legal.kep) : ''
+  const pages = {
+    kvkk: {
+      title: 'KVKK Aydınlatma Metni',
+      body: `<p><strong>Veri Sorumlusu:</strong> ${company} (Kutuva) · ${address} · ${emailAddr}${kep}</p><h3>İşlenen Kişisel Veriler</h3><p>Üyelik, sipariş, fatura ve teslimat süreçlerinin yürütülmesi amacıyla ad-soyad, e-posta, telefon, teslimat/fatura adresi ve işlem güvenliği kayıtları 6698 sayılı KVKK kapsamında işlenir.</p><h3>Aktarım ve Saklama</h3><p>Veriler yalnızca yasal yükümlülükler ile ödeme, kargo ve e-fatura hizmetlerinin yerine getirilmesi amacıyla ilgili iş ortaklarıyla paylaşılır ve mevzuattaki süreler boyunca saklanır.</p><h3>Haklarınız</h3><p>KVKK madde 11 kapsamındaki bilgi talep etme, düzeltme, silme ve itiraz haklarınız için ${emailAddr} adresinden başvurabilirsiniz.</p>`,
+    },
+    'mesafeli-satis': {
+      title: 'Mesafeli Satış Sözleşmesi',
+      body: `<p><strong>Satıcı:</strong> ${company} · MERSİS: ${mersis} · Vergi: ${tax} · Adres: ${address}</p><h3>Konu ve Kapsam</h3><p>Bu sözleşme, Alıcı’nın Kutuva üzerinden elektronik ortamda sipariş verdiği ürünlerin satışı ve teslimine ilişkin 6502 sayılı Tüketicinin Korunması Hakkında Kanun ve Mesafeli Sözleşmeler Yönetmeliği hükümlerini düzenler.</p><h3>Teslimat ve Ödeme</h3><p>Ürünler yasal en geç 30 günlük süre içinde, alıcının siparişte belirttiği teslimat adresine anlaşmalı kargo firması aracılığıyla ulaştırılır. 1.000 TL ve üzeri siparişlerde kargo ücretsizdir.</p><h3>Cayma Hakkı</h3><p>Alıcı, ürünü teslim aldığı tarihten itibaren 14 gün içinde herhangi bir gerekçe göstermeksizin cayma hakkını kullanabilir. Hijyen ve kişiye özel ürünlerde mevzuat istisnaları geçerlidir.</p>`,
+    },
+    'iade-kosullari': {
+      title: 'İptal ve İade Koşulları',
+      body: `<h3>Sipariş İptali</h3><p>Siparişiniz henüz <strong>Hazırlanıyor</strong> aşamasındayken (paketlenmeden önce) Siparişlerim ekranından tek tıkla iptal edebilirsiniz.</p><h3>İade Süreci</h3><ul><li>Teslimattan itibaren 14 gün içinde kullanılmamış, ambalajı ve aksesuarları eksiksiz ürünlerde iade hakkı bulunur.</li><li>İade talebiniz onaylandığında kargo iade kodu iletilir; ürün depoya ulaştıktan sonra en geç 14 gün içinde ödeme yöntemine iade yapılır.</li><li>Hasarlı veya eksik teslimatlarda kargo görevlisiyle tutanak tutularak ${emailAddr} / ${phone} üzerinden destek ekibimize ulaşılması önerilir.</li></ul>`,
+    },
+    'on-bilgilendirme': {
+      title: 'Ön Bilgilendirme Formu',
+      body: `<p><strong>Satıcı Bilgileri:</strong> ${company} · ${tax} · ${phone} · ${emailAddr}</p><h3>Ürün, Fiyat ve Kargo</h3><p>Sipariş edilen ürünlerin cinsi, miktarı, vergiler dahil toplam satış bedeli ve kargo ücreti sipariş onay ekranında açıkça gösterilir.</p><h3>Ödeme ve İfa</h3><p>Ödeme onayı ardından sipariş hazırlanır ve takip numarası Siparişlerim ekranında paylaşılır. Uyuşmazlıklarda Tüketici Hakem Heyetleri ve Tüketici Mahkemeleri yetkilidir.</p>`,
+    },
+  }
+  return pages[key]
 }
 const $ = (s) => document.querySelector(s)
 const root = $('#workspace')
@@ -65,6 +77,7 @@ async function readImage(file) {
 
 export function makeWorkspace({ api, demo, icon, money, notice, pic = (p) => p.images[0], changed, finishAuth, orders }) {
   let me = {},
+    siteConfig = null,
     inventory = [],
     addresses = [],
     next = '',
@@ -105,6 +118,16 @@ export function makeWorkspace({ api, demo, icon, money, notice, pic = (p) => p.i
         email() +
         submit('Sıfırlama bağlantısı gönder') +
         '</form>'
+    } else if (kind === 'eposta-dogrula') {
+      const params = new URLSearchParams(query)
+      body =
+        '<h2>E-posta doğrulama</h2><p>E-postanıza gelen doğrulama kodunu onaylayın veya yeni bağlantı isteyin.</p><form data-form="verify-email">' +
+        input('E-posta adresi', 'email', params.get('email') || '', 'type="email" maxlength="254"') +
+        input('Doğrulama kodu', 'token', params.get('token') || '', 'maxlength="512"') +
+        submit('E-postayı doğrula') +
+        '</form><form data-form="resend-verification">' +
+        input('Bağlantıyı tekrar gönder (E-posta)', 'email', params.get('email') || '', 'type="email" maxlength="254"') +
+        '<button class="outline full">Doğrulama bağlantısını tekrar gönder</button></form>'
     } else if (kind === 'sifre-sifirla') {
       const params = new URLSearchParams(query)
       body =
@@ -196,6 +219,12 @@ export function makeWorkspace({ api, demo, icon, money, notice, pic = (p) => p.i
         '</p><form data-form="profile">' +
         input('Ad soyad', 'name', me.name, 'maxlength="60" autocomplete="name"') +
         (me.role === 'seller' ? input('Mağaza adı', 'shop', me.shop, 'maxlength="80"') : '') +
+        (me.role === 'seller'
+          ? '<label>Hakediş IBAN (isteğe bağlı)<input name="iban" value="' +
+            esc(me.iban || '') +
+            '" maxlength="34" placeholder="TR00 0000 0000 0000 0000 0000 00"></label>' +
+            (me.subMerchantKey ? '<small>Alt üye işyeri anahtarı: <code>' + esc(me.subMerchantKey) + '</code></small>' : '')
+          : '') +
         submit('Değişiklikleri kaydet') +
         '</form></div>' +
         '<div class="paper"><h3>Giriş ve güvenlik</h3><p>' +
@@ -228,6 +257,9 @@ export function makeWorkspace({ api, demo, icon, money, notice, pic = (p) => p.i
         '<div class="paper"><h3>Ürünlerinizi Kutuva’da listeleyin</h3><p>Yönetici başvuruyu onayladıktan sonra ürün ekleyebilir, fiyat ve stoklarınızı yönetebilirsiniz.</p><form data-form="apply">' +
         input('Ad soyad', 'name', me.name, 'maxlength="60"') +
         input('Mağaza adı', 'shop', me.shop, 'maxlength="80"') +
+        '<label>Hakediş IBAN (isteğe bağlı)<input name="iban" value="' +
+        esc(me.iban || '') +
+        '" maxlength="34" placeholder="TR00 0000 0000 0000 0000 0000 00"></label>' +
         submit('Başvuruyu gönder') +
         '</form></div>',
     )
@@ -413,11 +445,13 @@ export function makeWorkspace({ api, demo, icon, money, notice, pic = (p) => p.i
       $('main').hidden = false
       return
     }
-    if (legalPages[hash]) {
+    if (legalKeys.includes(hash)) {
       root.hidden = false
       $('main').hidden = true
       window.scrollTo(0, 0)
-      const doc = legalPages[hash]
+      if (!demo && !siteConfig) siteConfig = await api('site-config').catch(() => ({}))
+      if (current !== version) return
+      const doc = buildLegalPage(hash, siteConfig?.legal)
       root.innerHTML =
         '<div class="paper legal">' +
         title(doc.title, link('', 'Mağazaya dön')) +
@@ -442,7 +476,8 @@ export function makeWorkspace({ api, demo, icon, money, notice, pic = (p) => p.i
       if (current !== version) return
       me = account
       update(me)
-      if (!demo && (hash === 'sifremi-unuttum' || hash === 'sifre-sifirla')) return auth(hash, query)
+      if (!demo && (hash === 'sifremi-unuttum' || hash === 'sifre-sifirla' || hash === 'eposta-dogrula'))
+        return auth(hash, query)
       if (demo && !me.email && hash === 'urun' && !id) {
         // The public sandbox has a built-in seller. Real accounts still require approval.
         await api('demo', { id: 'seller' })
@@ -617,8 +652,28 @@ export function makeWorkspace({ api, demo, icon, money, notice, pic = (p) => p.i
         if (!data.name) throw Error('Ad soyad girin.')
       }
       if (cmd === 'register' || cmd === 'login') {
-        await api(cmd, data)
+        const res = await api(cmd, data)
+        if (cmd === 'register' && res?.requiresVerification) {
+          form.innerHTML =
+            '<p class="hint">' +
+            (res.smtp
+              ? 'Hesabınız oluşturuldu. Giriş yapmadan önce e-postanıza gönderilen doğrulama bağlantısını açın.'
+              : 'Hesabınız oluşturuldu. E-posta doğrulaması etkinleştirildi; doğrulama kodunuzla hesabınızı onaylayın.') +
+            '</p>' +
+            link('eposta-dogrula?email=' + encodeURIComponent(data.email), 'E-posta doğrulama ekranına git', 'link full')
+          return
+        }
         return signedIn()
+      }
+      if (cmd === 'verify-email') {
+        await api('verify-email', data)
+        notice('E-posta adresiniz doğrulandı. Giriş yapabilirsiniz.')
+        return go('giris')
+      }
+      if (cmd === 'resend-verification') {
+        const res = await api('resend-verification', { email: data.email })
+        notice(res?.smtp ? 'Doğrulama bağlantısı tekrar gönderildi.' : 'İstek alındı (SMTP yapılandırılmadı).')
+        return
       }
       if (cmd === 'password') {
         await api('password', data)

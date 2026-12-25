@@ -44,7 +44,7 @@ public sealed class PaymentGateway(IConfiguration cfg, Func<HttpClient> createCl
             amountKurus = order.Total,
             currency = "TRY",
             returnUrl = publicReturnUrl,
-            splits = splits.Select(s => new { sellerId = s.SellerId, grossKurus = s.GrossKurus })
+            splits = splits.Select(s => new { sellerId = s.SellerId, grossKurus = s.GrossKurus, subMerchantKey = s.SubMerchantKey })
         });
 
         using var res = await SendSignedAsync(HttpMethod.Post, "/internal/payments", body, ct);

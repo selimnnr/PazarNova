@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 
 namespace Kutuva.Payments;
 
@@ -50,6 +51,7 @@ public sealed class PaymentSplit
     public int Id { get; set; }
     public Guid PaymentId { get; set; }
     public string SellerId { get; set; } = "platform";
+    public string SubMerchantKey { get; set; } = "";
     public int GrossKurus { get; set; }
     public int CommissionBps { get; set; }
     public int PlatformFeeKurus { get; set; }
@@ -105,4 +107,44 @@ public sealed class PaymentsDb(DbContextOptions<PaymentsDb> options) : DbContext
         builder.Entity<LedgerEntry>().HasIndex(x => new { x.SellerId, x.CreatedUtc });
         builder.Entity<LedgerEntry>().HasIndex(x => x.PaymentId);
     }
+}
+
+public static class PaymentsSetup
+{
+#pragma warning disable EF1002 // DDL uses static literals only.
+    public static async Task UpgradeAsync(PaymentsDb db)
+    {
+        await using var tx = await db.Database.BeginTransactionAsync();
+        var isPg = db.Database.IsNpgsql();
+        var ts = isPg ? "timestamp with time zone" : "TEXT";
+        var nowExpr = isPg ? "NOW()" : "CURRENT_TIMESTAMP";
+
+        await using (var cmd = db.Database.GetDbConnection().CreateCommand())
+        {
+            cmd.Transaction = tx.GetDbTransaction();
+            cmd.CommandText = "SELECT * FROM \"Splits\" WHERE 1=0";
+            await using var reader = await cmd.ExecuteReaderAsync();
+            var hasCol = Enumerable.Range(0, reader.FieldCount).Any(i => reader.GetName(i) == "SubMerchantKey");
+            await reader.CloseAsync();
+            if (!hasCol)
+                await db.Database.ExecuteSqlRawAsync("ALTER TABLE \"Splits\" ADD COLUMN \"SubMerchantKey\" text NOT NULL DEFAULT ''");
+        }
+
+        await db.Database.ExecuteSqlRawAsync($"""
+            CREATE TABLE IF NOT EXISTS "SchemaMigrations" (
+                "Version" text PRIMARY KEY,
+                "Description" text NOT NULL DEFAULT '',
+                "AppliedUtc" {ts} NOT NULL DEFAULT {nowExpr}
+            )
+            """);
+        var conflictClause = isPg ? "ON CONFLICT (\"Version\") DO NOTHING" : "";
+        var insertVerb = isPg ? "INSERT INTO" : "INSERT OR IGNORE INTO";
+        await db.Database.ExecuteSqlRawAsync($"""
+            {insertVerb} "SchemaMigrations" ("Version", "Description")
+            VALUES ('2026-12-21-01-payments-submerchant', 'Add SubMerchantKey to Splits and SchemaMigrations table')
+            {conflictClause}
+            """);
+        await tx.CommitAsync();
+    }
+#pragma warning restore EF1002
 }

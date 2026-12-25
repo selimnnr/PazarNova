@@ -33,7 +33,7 @@ public interface IEmailSender
     Task SendAsync(string to, string subject, string body, CancellationToken ct);
 }
 
-public record PaymentSplitItem(string SellerId, int GrossKurus);
+public record PaymentSplitItem(string SellerId, int GrossKurus, string? SubMerchantKey = null);
 public record PaymentInitResult(string Provider, string Status, string Reference, string? RedirectUrl = null);
 public record PaymentCallbackResult(bool Verified, Guid OrderId, string Status, string Reference, int RefundedKurus = 0);
 public record PaymentRefundInfo(string PaymentStatus, int RefundedKurus, string ProviderRefundRef);

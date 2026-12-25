@@ -1,5 +1,5 @@
-import { demoApi } from './demo.js?v=12'
-import { makeWorkspace } from './workspace.js?v=12'
+import { demoApi } from './demo.js?v=13'
+import { makeWorkspace } from './workspace.js?v=13'
 const demo =
   location.hostname.endsWith('.github.io') || document.documentElement.hasAttribute('data-demo')
 const $ = (s) => document.querySelector(s)

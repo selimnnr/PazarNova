@@ -48,6 +48,7 @@ using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<PaymentsDb>();
     await db.Database.EnsureCreatedAsync();
+    await PaymentsSetup.UpgradeAsync(db);
 }
 
 var sharedSecret = cfg["Payment:SharedSecret"] ?? "dev-payments-shared-secret-change-in-prod";
@@ -402,7 +403,7 @@ static object ToResponse(PaymentTransaction tx) => new
     checkoutUrl = tx.CheckoutUrl,
     amountKurus = tx.AmountKurus,
     refundedKurus = tx.RefundedKurus,
-    splits = tx.Splits.Select(s => new { s.SellerId, s.GrossKurus, s.CommissionBps, s.PlatformFeeKurus, s.SellerNetKurus }),
+    splits = tx.Splits.Select(s => new { s.SellerId, s.SubMerchantKey, s.GrossKurus, s.CommissionBps, s.PlatformFeeKurus, s.SellerNetKurus }),
     refunds = tx.Refunds.Select(r => new { r.Id, r.AmountKurus, r.Reason, r.ProviderRefundRef, r.Status, r.CreatedUtc })
 };
 

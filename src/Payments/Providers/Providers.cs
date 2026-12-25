@@ -90,23 +90,32 @@ public sealed class IyzicoProvider(IHttpClientFactory httpFactory, IConfiguratio
         var tx = ctx.Transaction;
         const string path = "/payment/iyzipos/checkoutform/initialize/auth/ecom";
         var priceStr = (tx.AmountKurus / 100m).ToString("F2", CultureInfo.InvariantCulture);
-        var items = tx.Splits.Select((s, i) => new
+        var items = tx.Splits.Select((s, i) =>
         {
-            id = $"SPLIT-{i + 1}",
-            name = s.SellerId == "platform" ? "Kutuva Ürünleri" : $"Satıcı {s.SellerId[..Math.Min(8, s.SellerId.Length)]}",
-            category1 = "Mutfak",
-            itemType = "PHYSICAL",
-            price = (s.GrossKurus / 100m).ToString("F2", CultureInfo.InvariantCulture)
+            var entry = new Dictionary<string, object>
+            {
+                ["id"] = $"SPLIT-{i + 1}",
+                ["name"] = s.SellerId == "platform" ? "Kutuva Ürünleri" : $"Satıcı {s.SellerId[..Math.Min(8, s.SellerId.Length)]}",
+                ["category1"] = "Mutfak",
+                ["itemType"] = "PHYSICAL",
+                ["price"] = (s.GrossKurus / 100m).ToString("F2", CultureInfo.InvariantCulture)
+            };
+            if (!string.IsNullOrWhiteSpace(s.SubMerchantKey))
+            {
+                entry["subMerchantKey"] = s.SubMerchantKey;
+                entry["subMerchantPrice"] = (s.SellerNetKurus / 100m).ToString("F2", CultureInfo.InvariantCulture);
+            }
+            return entry;
         }).ToList();
         if (tx.ShippingKurus > 0)
         {
-            items.Add(new
+            items.Add(new Dictionary<string, object>
             {
-                id = "SHIPPING",
-                name = "Kargo",
-                category1 = "Lojistik",
-                itemType = "VIRTUAL",
-                price = (tx.ShippingKurus / 100m).ToString("F2", CultureInfo.InvariantCulture)
+                ["id"] = "SHIPPING",
+                ["name"] = "Kargo",
+                ["category1"] = "Lojistik",
+                ["itemType"] = "VIRTUAL",
+                ["price"] = (tx.ShippingKurus / 100m).ToString("F2", CultureInfo.InvariantCulture)
             });
         }
 

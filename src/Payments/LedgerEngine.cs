@@ -1,6 +1,6 @@
 namespace Kutuva.Payments;
 
-public record SplitInput(string SellerId, int GrossKurus, int? CommissionBps = null);
+public record SplitInput(string SellerId, int GrossKurus, int? CommissionBps = null, string? SubMerchantKey = null);
 
 public static class LedgerEngine
 {
@@ -30,10 +30,12 @@ public static class LedgerEngine
                 ? 0
                 : Math.Clamp(g.FirstOrDefault(x => x.CommissionBps.HasValue)?.CommissionBps ?? defaultCommissionBps, 0, 5000);
             var fee = (int)Math.Round(gross * (bps / 10_000m), MidpointRounding.AwayFromZero);
+            var subMerchantKey = g.Select(x => x.SubMerchantKey?.Trim()).FirstOrDefault(k => !string.IsNullOrEmpty(k)) ?? "";
             splits.Add(new PaymentSplit
             {
                 PaymentId = paymentId,
                 SellerId = seller,
+                SubMerchantKey = subMerchantKey,
                 GrossKurus = gross,
                 CommissionBps = bps,
                 PlatformFeeKurus = fee,

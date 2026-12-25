@@ -25,6 +25,8 @@ public static class ShopSetup
                 "Name" text NOT NULL DEFAULT '',
                 "Shop" text NOT NULL DEFAULT '',
                 "Role" text NOT NULL DEFAULT 'customer',
+                "Iban" text NOT NULL DEFAULT '',
+                "SubMerchantKey" text NOT NULL DEFAULT '',
                 "Suspended" {boolType} NOT NULL DEFAULT {boolFalse},
                 "TestAccount" {boolType} NOT NULL DEFAULT {boolFalse},
                 "Created" {ts} NOT NULL DEFAULT {nowExpr},
@@ -32,6 +34,8 @@ public static class ShopSetup
             )
             """);
 
+        await EnsureColumn(db, tx, "Profiles", "Iban", "ADD COLUMN \"Iban\" text NOT NULL DEFAULT ''");
+        await EnsureColumn(db, tx, "Profiles", "SubMerchantKey", "ADD COLUMN \"SubMerchantKey\" text NOT NULL DEFAULT ''");
         await EnsureColumn(db, tx, "Profiles", "Suspended", $"ADD COLUMN \"Suspended\" {boolType} NOT NULL DEFAULT {boolFalse}");
         await EnsureColumn(db, tx, "Profiles", "TestAccount", $"ADD COLUMN \"TestAccount\" {boolType} NOT NULL DEFAULT {boolFalse}");
         await EnsureColumn(db, tx, "Profiles", "Created", $"ADD COLUMN \"Created\" {ts} NOT NULL DEFAULT {nowExpr}");
@@ -91,6 +95,21 @@ public static class ShopSetup
         await db.Database.ExecuteSqlRawAsync("""
             CREATE UNIQUE INDEX IF NOT EXISTS "IX_Profiles_Role_SuperAdmin"
             ON "Profiles" ("Role") WHERE "Role" = 'super_admin'
+            """);
+
+        await db.Database.ExecuteSqlRawAsync($"""
+            CREATE TABLE IF NOT EXISTS "SchemaMigrations" (
+                "Version" text PRIMARY KEY,
+                "Description" text NOT NULL DEFAULT '',
+                "AppliedUtc" {ts} NOT NULL DEFAULT {nowExpr}
+            )
+            """);
+        var conflictClause = isPg ? "ON CONFLICT (\"Version\") DO NOTHING" : "";
+        var insertVerb = isPg ? "INSERT INTO" : "INSERT OR IGNORE INTO";
+        await db.Database.ExecuteSqlRawAsync($"""
+            {insertVerb} "SchemaMigrations" ("Version", "Description")
+            VALUES ('2026-12-21-01-store-prod-schema', 'Profiles IBAN/SubMerchantKey, Addresses, OrderNotes, RoleHistory, Payments fields')
+            {conflictClause}
             """);
 
         await tx.CommitAsync();

@@ -31,18 +31,24 @@ public static class ShopEndpoints
 
     public static void MapShop(this WebApplication app)
     {
-        app.MapGet("/api/me", async (ClaimsPrincipal u, StoreDb db, IEmailSender mailer, IPaymentGateway payment) =>
+        app.MapGet("/api/me", async (ClaimsPrincipal u, StoreDb db, IConfiguration cfg, IEmailSender mailer, IPaymentGateway payment) =>
         {
+            var requireEmailVerification = string.Equals(cfg["Auth:RequireEmailVerification"], "true", StringComparison.OrdinalIgnoreCase);
             if (u.Identity?.IsAuthenticated != true)
-                return Results.Ok(new { email = (string?)null, smtp = mailer.IsConfigured, payment = payment.Name, paymentsMicroservice = payment.IsMicroservice });
+                return Results.Ok(new { email = (string?)null, smtp = mailer.IsConfigured, payment = payment.Name, paymentsMicroservice = payment.IsMicroservice, requireEmailVerification });
             var p = await Profile(db, u);
+            var confirmed = !requireEmailVerification || await db.Users.AsNoTracking().Where(x => x.Id == p.Id).Select(x => x.EmailConfirmed).FirstOrDefaultAsync();
             return Results.Ok(new
             {
                 p.Id,
                 p.Role,
                 p.Name,
                 p.Shop,
+                p.Iban,
+                p.SubMerchantKey,
                 p.Suspended,
+                emailConfirmed = confirmed,
+                requireEmailVerification,
                 email = u.Identity.Name,
                 smtp = mailer.IsConfigured,
                 payment = payment.Name,
@@ -63,6 +69,12 @@ public static class ShopEndpoints
             {
                 profile.Shop = Clean(edit.Shop, 80);
                 if (profile.Role == Roles.Customer) profile.Role = Roles.Pending;
+            }
+            if (edit.Iban != null)
+            {
+                if (profile.Role is not (Roles.Customer or Roles.Pending or Roles.Seller))
+                    return Results.Forbid();
+                profile.Iban = NormalizeIban(edit.Iban);
             }
             await db.SaveChangesAsync();
             return Results.Ok();
@@ -182,10 +194,11 @@ public static class ShopEndpoints
 
         account.MapPost("/inventory", SaveProduct);
 
-        account.MapGet("/users", async (int? page, int? pageSize, HttpContext ctx, ClaimsPrincipal u, StoreDb db) =>
+        account.MapGet("/users", async (int? page, int? pageSize, HttpContext ctx, ClaimsPrincipal u, StoreDb db, IConfiguration cfg) =>
         {
             var me = await Profile(db, u);
             if (me.Suspended || me.Role != Roles.SuperAdmin) return Results.Forbid();
+            var requireEmailVerification = string.Equals(cfg["Auth:RequireEmailVerification"], "true", StringComparison.OrdinalIgnoreCase);
             var users = await db.Users.AsNoTracking().ToListAsync();
             var profiles = await db.Profiles.AsNoTracking().ToDictionaryAsync(p => p.Id);
             var rows = users.Select(user =>
@@ -198,10 +211,12 @@ public static class ShopEndpoints
                     email = user.Email ?? user.UserName ?? "",
                     phone = user.PhoneNumber,
                     shop = p?.Shop ?? "",
+                    iban = p?.Iban ?? "",
+                    sub_merchant_key = p?.SubMerchantKey ?? "",
                     role = p?.Role ?? Roles.Customer,
                     suspended = p?.Suspended ?? false,
                     test_account = p?.TestAccount ?? false,
-                    confirmed = true,
+                    confirmed = !requireEmailVerification || user.EmailConfirmed,
                     registered = p?.Created,
                     last_login = p?.LastLogin
                 };
@@ -210,6 +225,24 @@ public static class ShopEndpoints
             .ThenByDescending(x => x.registered ?? DateTime.MinValue)
             .ToList();
             return Results.Ok(Paginate(rows, page, pageSize, ctx));
+        });
+
+        account.MapPost("/sellers/{id}/payout", async (string id, SellerPayoutInput input, ClaimsPrincipal u, StoreDb db) =>
+        {
+            var me = await Profile(db, u);
+            if (me.Suspended || !Roles.IsOperator(me.Role)) return Results.Forbid();
+            var target = await db.Profiles.FindAsync(id);
+            if (target == null) return Results.NotFound();
+            if (input.Iban != null) target.Iban = NormalizeIban(input.Iban);
+            if (input.SubMerchantKey != null)
+            {
+                var key = input.SubMerchantKey.Trim();
+                if (key.Length > 120 || key.IndexOfAny(['<', '>', '"', '\'']) >= 0)
+                    throw new ShopException("Geçersiz alt üye işyeri anahtarı.");
+                target.SubMerchantKey = key;
+            }
+            await db.SaveChangesAsync();
+            return Results.Ok(new { target.Id, target.Iban, target.SubMerchantKey });
         });
 
         account.MapPost("/manage", async (ManageRequest req, ClaimsPrincipal u, StoreDb db) =>
@@ -404,17 +437,24 @@ public static class ShopEndpoints
             if (!gateway.IsMicroservice) return Results.Ok(new { connected = false });
             var raw = await gateway.GetLedgerSummaryJsonAsync(ct);
             if (raw == null) return Results.Ok(new { connected = false });
-            var names = await db.Profiles.AsNoTracking().ToDictionaryAsync(p => p.Id, p => string.IsNullOrWhiteSpace(p.Shop) ? p.Name : p.Shop, ct);
+            var profiles = await db.Profiles.AsNoTracking().ToDictionaryAsync(p => p.Id, ct);
             using var doc = JsonDocument.Parse(raw);
             var r = doc.RootElement;
             var sellers = r.GetProperty("sellers").EnumerateArray().Select(s =>
             {
                 var sid = s.GetProperty("sellerId").GetString() ?? "platform";
-                var label = sid == "platform" ? "Kutuva (Platform)" : (names.TryGetValue(sid, out var n) && !string.IsNullOrWhiteSpace(n) ? n : sid[..Math.Min(8, sid.Length)]);
+                profiles.TryGetValue(sid, out var sp);
+                var label = sid == "platform"
+                    ? "Kutuva (Platform)"
+                    : (sp != null && !string.IsNullOrWhiteSpace(sp.Shop) ? sp.Shop
+                        : sp != null && !string.IsNullOrWhiteSpace(sp.Name) ? sp.Name
+                        : sid[..Math.Min(8, sid.Length)]);
                 return new
                 {
                     sellerId = sid,
                     sellerName = label,
+                    iban = sp?.Iban ?? "",
+                    subMerchantKey = sp?.SubMerchantKey ?? "",
                     salesNetKurus = s.GetProperty("salesNetKurus").GetInt64(),
                     refundsKurus = s.GetProperty("refundsKurus").GetInt64(),
                     payableKurus = s.GetProperty("payableKurus").GetInt64()
@@ -482,6 +522,7 @@ public static class ShopEndpoints
 
             var pendingCount = await db.Orders.CountAsync(o => !o.Cancelled && o.PaymentStatus == "pending", ct);
             var paidCount = await db.Orders.CountAsync(o => o.PaymentStatus == "paid" || o.PaymentStatus == "partially_refunded", ct);
+            var demoCatalogActive = await db.Products.CountAsync(p => p.Active && p.SellerId == "" && p.Source != "", ct);
 
             return Results.Ok(new
             {
@@ -495,7 +536,8 @@ public static class ShopEndpoints
                 {
                     pendingPayments = pendingCount,
                     paidOrders = paidCount,
-                    totalUsers = usersById.Count
+                    totalUsers = usersById.Count,
+                    demoCatalogActive
                 },
                 audit = audits.Select(a => new
                 {
@@ -508,6 +550,18 @@ public static class ShopEndpoints
                     a.Suspended
                 })
             });
+        });
+
+        account.MapPost("/admin/deactivate-demo-catalog", async (ClaimsPrincipal u, StoreDb db, IDistributedCache cache, ILogger<Program> log, CancellationToken ct) =>
+        {
+            var me = await Profile(db, u);
+            if (me.Suspended || !Roles.IsOperator(me.Role)) return Results.Forbid();
+            var deactivated = await db.Products
+                .Where(p => p.Active && p.SellerId == "" && p.Source != "")
+                .ExecuteUpdateAsync(s => s.SetProperty(p => p.Active, false), ct);
+            try { await cache.RemoveAsync(Catalog.CacheKey, ct); }
+            catch (Exception ex) { log.LogWarning(ex, "Unable to clear product cache"); }
+            return Results.Ok(new { deactivated });
         });
 
         account.MapGet("/finance/refundable-orders", async (ClaimsPrincipal u, StoreDb db, CancellationToken ct) =>
@@ -575,6 +629,15 @@ public static class ShopEndpoints
         if (string.IsNullOrEmpty(text) || text.Length > length || text.IndexOfAny(['<', '>']) >= 0)
             throw new ShopException("Alanları kontrol edin. HTML etiketleri kullanılamaz.");
         return text;
+    }
+
+    static string NormalizeIban(string raw)
+    {
+        var compact = string.Concat(raw.Where(c => !char.IsWhiteSpace(c))).ToUpperInvariant();
+        if (string.IsNullOrEmpty(compact)) return "";
+        if (compact.Length != 26 || !compact.StartsWith("TR", StringComparison.Ordinal) || !compact.Skip(2).All(char.IsDigit))
+            throw new ShopException("Geçerli bir 26 karakterli TR IBAN girin (ör. TR000000000000000000000000).");
+        return compact;
     }
 
     static async Task<IResult> SaveProduct(Listing input, StoreDb db, ClaimsPrincipal user,
@@ -670,7 +733,8 @@ public static class ShopEndpoints
         return Results.Ok(product);
     }
 
-    record ProfileEdit(string Name, string? Shop);
+    record ProfileEdit(string Name, string? Shop, string? Iban = null);
+    record SellerPayoutInput(string? Iban, string? SubMerchantKey);
     record AddressInput(int Id, string Title, string Recipient, string Phone, string City, string District,
         string Line, string? BillingInfo, bool IsDefault);
     record Decision(bool Approve);

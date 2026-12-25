@@ -1,0 +1,40 @@
+# Kutuva Production Reverse Proxy (Automatic HTTPS via Let's Encrypt)
+# Usage:
+#   STORE_DOMAIN=kutuva.com PAYMENT_DOMAIN=pay.kutuva.com docker compose -f compose.yaml -f compose.prod.yaml up -d
+
+{$STORE_DOMAIN:localhost} {
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Frame-Options "DENY"
+		-Server
+	}
+	reverse_proxy store:8080 {
+		header_up X-Forwarded-Proto {scheme}
+		header_up X-Forwarded-For {remote_host}
+	}
+}
+
+{$PAYMENT_DOMAIN:pay.localhost} {
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Frame-Options "DENY"
+		-Server
+	}
+
+	# Never expose internal HMAC service-to-service routes to the public internet.
+	@internal path /internal /internal/*
+	respond @internal 404
+
+	# Expose only public 3DS checkout, PSP webhooks, and health check.
+	@public path /checkout/* /webhooks/* /health
+	handle @public {
+		reverse_proxy payments:8080 {
+			header_up X-Forwarded-Proto {scheme}
+			header_up X-Forwarded-For {remote_host}
+		}
+	}
+
+	respond 404
+}

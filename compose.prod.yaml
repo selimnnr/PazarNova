@@ -1,0 +1,52 @@
+# Production overlay: puts Caddy (automatic HTTPS + /internal/* block) in front
+# and adds automated daily PostgreSQL backups.
+# Usage:
+#   docker compose -f compose.yaml -f compose.prod.yaml up -d --build
+services:
+  store:
+    ports: !reset []
+    environment:
+      TrustProxy: "true"
+      Catalog__SeedDemo: ${CATALOG_SEED_DEMO:-false}
+      Auth__RequireEmailVerification: ${REQUIRE_EMAIL_VERIFICATION:-true}
+      Seo__AllowIndexing: ${SEO_ALLOW_INDEXING:-true}
+  payments:
+    ports: !reset []
+    environment:
+      TrustProxy: "true"
+  caddy:
+    image: caddy:2.9-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      STORE_DOMAIN: ${STORE_DOMAIN:?Set STORE_DOMAIN (e.g. kutuva.com)}
+      PAYMENT_DOMAIN: ${PAYMENT_DOMAIN:?Set PAYMENT_DOMAIN (e.g. pay.kutuva.com)}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - store
+      - payments
+  backup:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      PGHOST: db
+      PGUSER: store
+      PGPASSWORD: ${STORE_PASSWORD:?Set STORE_PASSWORD}
+      BACKUP_DIR: /backups
+      RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-14}
+    volumes:
+      - ./deploy/backup-postgres.sh:/usr/local/bin/backup-postgres.sh:ro
+      - pg_backups:/backups
+    entrypoint: ["/bin/sh", "-c", "while true; do /usr/local/bin/backup-postgres.sh; sleep 86400; done"]
+    depends_on:
+      db: {condition: service_healthy}
+volumes:
+  caddy_data:
+  caddy_config:
+  pg_backups:

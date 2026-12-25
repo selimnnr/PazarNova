@@ -111,6 +111,8 @@ export async function management(ctx) {
       <div class="member-detail"><dl>
        <div><dt>Mağaza</dt><dd>${esc(u.shop || '—')}</dd></div>
        <div><dt>Telefon</dt><dd>${esc(u.phone || '—')}</dd></div>
+       <div><dt>IBAN</dt><dd>${esc(u.iban || '—')}</dd></div>
+       <div><dt>Alt Üye İşyeri</dt><dd>${esc(u.sub_merchant_key || '—')}</dd></div>
        <div><dt>Kayıt</dt><dd>${date(u.registered)}</dd></div>
        <div><dt>Son giriş</dt><dd>${date(u.last_login)}</dd></div>
       </dl>
@@ -120,6 +122,11 @@ export async function management(ctx) {
           : `<div class="member-actions"><label>Hesap rolü<select ${!u.confirmed || u.suspended ? 'disabled' : ''}>${selectRoles(u.role)}</select></label>
        <button class="primary" data-task="role" disabled>Rolü kaydet</button>
        <button class="outline ${u.suspended ? '' : 'danger'}" data-task="freeze">${u.suspended ? 'Yeniden etkinleştir' : 'Askıya al'}</button></div>
+       ${
+         ['seller', 'pending'].includes(u.role)
+           ? `<div class="member-actions"><label>iyzico Alt Üye İşyeri (SubMerchantKey)<input type="text" data-payout="subMerchantKey" maxlength="120" value="${esc(u.sub_merchant_key || '')}" placeholder="ör. sub-merchant-key"></label><button class="mini" data-task="payout">Ödeme bilgisini kaydet</button></div>`
+           : ''
+       }
        ${!u.confirmed ? '<p>Rol atamak için hesap doğrulanmalıdır.</p>' : ''}`
       }
       </div></details>`
@@ -138,6 +145,16 @@ export async function management(ctx) {
       if (!button) return
       const member = button.closest('.member')
       const u = rows.find((x) => x.id === member.dataset.id)
+      if (button.dataset.task === 'payout') {
+        const keyEl = member.querySelector('[data-payout="subMerchantKey"]')
+        const subMerchantKey = keyEl ? keyEl.value.trim() : ''
+        return run(button, async () => {
+          await api('sellers/' + u.id + '/payout', { subMerchantKey })
+          u.sub_merchant_key = subMerchantKey
+          notice('Satıcı ödeme bilgisi güncellendi.')
+          if (active()) draw()
+        })
+      }
       const freeze = button.dataset.task === 'freeze'
       const target = freeze ? u.role : member.querySelector('select').value
       const action = freeze
@@ -186,7 +203,13 @@ export async function management(ctx) {
             `<div class="ops-row"><div><b>${esc(s.name)}</b><small>${esc(s.detail || '')}</small></div><div><span class="pill ${s.ok ? '' : 'off'}">${esc(s.status)}</span><small>${s.latencyMs} ms</small></div></div>`,
         )
         .join('') +
-      '</div><div class="paper"><h3>Canlı denetim izi (Audit Log)</h3>' +
+      '</div><div class="paper"><h3>Örnek katalog durumu</h3><div class="ops-row"><div><b>Yayındaki örnek ürün sayısı: ' +
+      (m.demoCatalogActive ?? 0) +
+      '</b><small>Gerçek satıcı ürünleri eklendiğinde örnek ürünleri tek tıkla pasife alabilirsiniz.</small></div>' +
+      ((m.demoCatalogActive ?? 0) > 0
+        ? '<button class="mini" data-sys="deactivate-demo">Örnek kataloğu pasife al</button>'
+        : '<span class="pill">Temiz</span>') +
+      '</div></div><div class="paper"><h3>Canlı denetim izi (Audit Log)</h3>' +
       (audit
         .map(
           (a) =>
@@ -194,6 +217,17 @@ export async function management(ctx) {
         )
         .join('') || empty('Henüz denetim kaydı yok.')) +
       '</div>'
+    root.onclick = (e) => {
+      const btn = e.target.closest('[data-sys="deactivate-demo"]')
+      if (!btn) return
+      if (!confirm('Başlangıçtaki örnek ürünlerin tamamı pasife alınsın mı?')) return
+      run(btn, async () => {
+        const res = await api('admin/deactivate-demo-catalog', {})
+        notice((res?.deactivated ?? 0) + ' örnek ürün pasife alındı.')
+        await changed()
+        if (active()) await management(ctx)
+      })
+    }
     return
   }
   if (area === 'finance') {
@@ -215,7 +249,7 @@ export async function management(ctx) {
             ledger.sellers
               .map(
                 (s) =>
-                  `<div class="ops-row"><div><b>${esc(s.sellerName)}</b><small>Net satış: ${money(s.salesNetKurus)} · İade: ${money(Math.abs(s.refundsKurus))}</small></div><div><b>${money(s.payableKurus)}</b><small>Ödenecek bakiye</small></div></div>`,
+                  `<div class="ops-row"><div><b>${esc(s.sellerName)}</b><small>Net satış: ${money(s.salesNetKurus)} · İade: ${money(Math.abs(s.refundsKurus))}${s.iban ? ' · IBAN: ' + esc(s.iban) : ''}${s.subMerchantKey ? ' · Alt Üye: ' + esc(s.subMerchantKey) : ''}</small></div><div><b>${money(s.payableKurus)}</b><small>Ödenecek bakiye</small></div></div>`,
               )
               .join('')
           : empty('Henüz tahsil edilmiş satıcı hakedişi yok.')) +

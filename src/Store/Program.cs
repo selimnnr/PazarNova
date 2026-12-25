@@ -104,13 +104,25 @@ builder.Services.AddScoped<ShopQueries>();
 builder.Services.AddHostedService<Kutuva.Store.PendingOrderReaper>();
 
 var app = builder.Build();
+var seedDemoCatalog = !string.Equals(cfg["Catalog:SeedDemo"], "false", StringComparison.OrdinalIgnoreCase);
+var requireEmailVerification = string.Equals(cfg["Auth:RequireEmailVerification"], "true", StringComparison.OrdinalIgnoreCase);
+var allowIndexing = string.Equals(cfg["Seo:AllowIndexing"], "true", StringComparison.OrdinalIgnoreCase);
+
+var extraImgOrigin = "";
+if (Uri.TryCreate(cfg["Media:PublicBaseUrl"], UriKind.Absolute, out var mediaUri)
+    && mediaUri.Scheme is "http" or "https")
+{
+    extraImgOrigin = $" {mediaUri.Scheme}://{mediaUri.Authority}";
+}
+var cspHeader =
+    $"default-src 'self'; img-src 'self' data: blob: https://cdn.dsmcdn.com{extraImgOrigin}; connect-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'";
 
 using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<StoreDb>();
     await db.Database.EnsureCreatedAsync();
     await ShopSetup.UpgradeAsync(db);
-    if (!await db.Products.AnyAsync())
+    if (seedDemoCatalog && !await db.Products.AnyAsync())
     {
         var file = Path.Combine(app.Environment.WebRootPath, "catalog.json");
         var seeded = JsonSerializer.Deserialize<Product[]>(await File.ReadAllTextAsync(file), JsonSerializerOptions.Web)!;
@@ -138,8 +150,7 @@ app.Use(async (ctx, next) =>
     ctx.TraceIdentifier = cid;
     ctx.Response.Headers["X-Correlation-ID"] = cid;
     ctx.Response.Headers["X-Content-Type-Options"] = "nosniff";
-    ctx.Response.Headers["Content-Security-Policy"] =
-        "default-src 'self'; img-src 'self' data: blob: https://cdn.dsmcdn.com; connect-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'";
+    ctx.Response.Headers["Content-Security-Policy"] = cspHeader;
     ctx.Response.Headers["Referrer-Policy"] = "no-referrer";
     if (ctx.Request.Path.StartsWithSegments("/api"))
     {
@@ -160,6 +171,16 @@ app.Use(async (ctx, next) =>
     }
 });
 
+var indexHtmlPath = Path.Combine(app.Environment.WebRootPath, "index.html");
+if (allowIndexing && File.Exists(indexHtmlPath))
+{
+    var prodIndexHtml = File.ReadAllText(indexHtmlPath)
+        .Replace("<meta name=\"robots\" content=\"noindex\" />", "<meta name=\"robots\" content=\"index,follow\" />")
+        .Replace("Fiyatlar örnektir. Ödeme ve gönderim yapılmaz.", "Güvenli alışveriş ve takip edilebilir kargo.");
+    app.MapGet("/", () => Results.Content(prodIndexHtml, "text/html; charset=utf-8"));
+    app.MapGet("/index.html", () => Results.Content(prodIndexHtml, "text/html; charset=utf-8"));
+}
+
 app.UseDefaultFiles();
 app.UseStaticFiles();
 app.UseRateLimiter();
@@ -167,6 +188,31 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapGet("/health", async (StoreDb db) => await db.Database.CanConnectAsync() ? Results.Ok() : Results.StatusCode(503));
+app.MapGet("/robots.txt", () =>
+{
+    var origin = (cfg["PublicUrl"] ?? "http://localhost:5080").TrimEnd('/');
+    var text = allowIndexing
+        ? $"User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /internal/\nSitemap: {origin}/sitemap.xml\n"
+        : "User-agent: *\nDisallow: /\n";
+    return Results.Text(text, "text/plain; charset=utf-8");
+});
+app.MapGet("/api/site-config", () => Results.Ok(new
+{
+    allowIndexing,
+    requireEmailVerification,
+    mediaPublicBaseUrl = cfg["Media:PublicBaseUrl"] ?? "",
+    legal = new
+    {
+        companyName = cfg["Legal:CompanyName"] ?? "",
+        mersis = cfg["Legal:Mersis"] ?? "",
+        taxOffice = cfg["Legal:TaxOffice"] ?? "",
+        taxId = cfg["Legal:TaxId"] ?? "",
+        address = cfg["Legal:Address"] ?? "",
+        email = cfg["Legal:Email"] ?? "",
+        phone = cfg["Legal:Phone"] ?? "",
+        kep = cfg["Legal:Kep"] ?? ""
+    }
+}));
 app.MapGet("/api/products", async (string? q, int? page, int? pageSize, HttpContext ctx, ShopQueries queries, CancellationToken ct) =>
 {
     var rows = await queries.Handle(new FindProducts(q), ct);
@@ -174,30 +220,90 @@ app.MapGet("/api/products", async (string? q, int? page, int? pageSize, HttpCont
 });
 app.MapShop();
 
-app.MapPost("/api/register", async (RegisterInput input, UserManager<IdentityUser> users, SignInManager<IdentityUser> auth, StoreDb db) =>
+app.MapPost("/api/register", async (RegisterInput input, UserManager<IdentityUser> users, SignInManager<IdentityUser> auth, StoreDb db, IEmailSender mailer, ILogger<Program> log, CancellationToken ct) =>
 {
     if (!input.Valid()) return Results.BadRequest(new { error = "E-posta ve parola alanlarını kontrol edin." });
     var email = input.Email.Trim().ToLowerInvariant();
-    var user = new IdentityUser { UserName = email, Email = email };
+    var user = new IdentityUser { UserName = email, Email = email, EmailConfirmed = !requireEmailVerification };
     var created = await users.CreateAsync(user, input.Password);
     if (!created.Succeeded)
         return Results.BadRequest(new { error = "Hesap açılamadı. E-posta adresini ve parola kurallarını kontrol edin." });
     var displayName = input.Name?.Trim() ?? "";
     if (displayName.Length > 60 || displayName.IndexOfAny(['<', '>']) >= 0) displayName = "";
     var now = DateTime.UtcNow;
-    db.Profiles.Add(new ShopProfile { Id = user.Id, Name = displayName, Created = now, LastLogin = now });
-    await db.SaveChangesAsync();
+    db.Profiles.Add(new ShopProfile { Id = user.Id, Name = displayName, Created = now, LastLogin = requireEmailVerification ? null : now });
+    await db.SaveChangesAsync(ct);
+
+    if (requireEmailVerification)
+    {
+        var token = await users.GenerateEmailConfirmationTokenAsync(user);
+        var origin = (cfg["PublicUrl"] ?? "http://127.0.0.1:5080").TrimEnd('/');
+        var link = $"{origin}/#eposta-dogrula?email={Uri.EscapeDataString(email)}&token={Uri.EscapeDataString(token)}";
+        try
+        {
+            await mailer.SendAsync(email, "Kutuva e-posta doğrulama",
+                $"Hesabınızı etkinleştirmek için aşağıdaki bağlantıyı açın:\n\n{link}\n\nBu kaydı siz oluşturmadıysanız bu e-postayı yok sayabilirsiniz.", ct);
+        }
+        catch (Exception ex) { log.LogWarning(ex, "Verification email failed for {Email}", email); }
+        return Results.Ok(new { requiresVerification = true, smtp = mailer.IsConfigured });
+    }
+
     await auth.SignInAsync(user, false);
-    return Results.Ok();
+    return Results.Ok(new { requiresVerification = false });
+}).RequireRateLimiting("auth");
+
+app.MapPost("/api/verify-email", async (VerifyEmailInput input, UserManager<IdentityUser> users) =>
+{
+    var email = input.Email?.Trim().ToLowerInvariant() ?? "";
+    if (string.IsNullOrWhiteSpace(email) || string.IsNullOrWhiteSpace(input.Token))
+        return Results.BadRequest(new { error = "E-posta ve doğrulama kodu gerekli." });
+    var user = await users.FindByEmailAsync(email);
+    if (user == null)
+        return Results.BadRequest(new { error = "Doğrulama bağlantısı geçersiz veya süresi dolmuş." });
+    if (user.EmailConfirmed)
+        return Results.Ok(new { verified = true });
+    var res = await users.ConfirmEmailAsync(user, input.Token);
+    if (!res.Succeeded)
+        return Results.BadRequest(new { error = "E-posta doğrulanamadı. Bağlantı süresi dolmuş olabilir." });
+    return Results.Ok(new { verified = true });
+}).RequireRateLimiting("auth");
+
+app.MapPost("/api/resend-verification", async (ForgotInput input, UserManager<IdentityUser> users, IEmailSender mailer, ILogger<Program> log, CancellationToken ct) =>
+{
+    var email = input.Email?.Trim().ToLowerInvariant() ?? "";
+    if (email.Length is > 3 and < 255 && System.Net.Mail.MailAddress.TryCreate(email, out _))
+    {
+        var user = await users.FindByEmailAsync(email);
+        if (user != null && !user.EmailConfirmed)
+        {
+            var token = await users.GenerateEmailConfirmationTokenAsync(user);
+            var origin = (cfg["PublicUrl"] ?? "http://127.0.0.1:5080").TrimEnd('/');
+            var link = $"{origin}/#eposta-dogrula?email={Uri.EscapeDataString(email)}&token={Uri.EscapeDataString(token)}";
+            try
+            {
+                await mailer.SendAsync(email, "Kutuva e-posta doğrulama",
+                    $"Hesabınızı etkinleştirmek için aşağıdaki bağlantıyı açın:\n\n{link}", ct);
+            }
+            catch (Exception ex) { log.LogWarning(ex, "Resend verification failed for {Email}", email); }
+        }
+    }
+    return Results.Ok(new { sent = true, smtp = mailer.IsConfigured });
 }).RequireRateLimiting("auth");
 
 app.MapPost("/api/login", async (Credentials input, SignInManager<IdentityUser> auth, UserManager<IdentityUser> users, StoreDb db) =>
 {
     if (!input.Valid()) return Results.Unauthorized();
     var email = input.Email.Trim().ToLowerInvariant();
+    var user = await users.FindByEmailAsync(email);
+    if (requireEmailVerification && user != null && !user.EmailConfirmed)
+    {
+        var check = await auth.CheckPasswordSignInAsync(user, input.Password, true);
+        if (check.Succeeded)
+            return Results.Json(new { error = "Giriş yapmadan önce e-posta adresinizi doğrulayın.", code = "email_unconfirmed" }, statusCode: 403);
+        return Results.Unauthorized();
+    }
     var res = await auth.PasswordSignInAsync(email, input.Password, false, true);
     if (!res.Succeeded) return Results.Unauthorized();
-    var user = await users.FindByEmailAsync(email);
     if (user != null)
     {
         var profile = await db.Profiles.FindAsync(user.Id);
@@ -381,6 +487,7 @@ record RegisterInput(string Email, string Password, string? Name = null) : Crede
 record PasswordChange(string CurrentPassword, string NewPassword);
 record ForgotInput(string Email);
 record ResetPasswordInput(string Email, string Token, string NewPassword);
+record VerifyEmailInput(string Email, string Token);
 
 public partial class Program { }
 public sealed class StoreProgram { }
