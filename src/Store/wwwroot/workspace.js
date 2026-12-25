@@ -1,4 +1,4 @@
-import { roles, staffLinks, management } from './management.js?v=14'
+import { roles, staffLinks, management } from './management.js?v=15'
 const operator = (role) => ['admin', 'super_admin'].includes(role)
 const staffOnly = (role) => ['warehouse', 'finance', 'support'].includes(role)
 const categories = ['Suluk & Matara', 'Saklama Kapları', 'Hazırlık', 'Beslenme Kutuları']
@@ -441,6 +441,7 @@ export function makeWorkspace({ api, demo, icon, money, notice, pic = (p) => p.i
     page = hash
     root.replaceChildren()
     if (!hash) {
+      next = ''
       root.hidden = true
       $('main').hidden = false
       return
@@ -494,6 +495,8 @@ export function makeWorkspace({ api, demo, icon, money, notice, pic = (p) => p.i
       if (!me.email) {
         if (['adresler', 'satici', 'urun', 'yonetim', 'kullanicilar', 'sistem', 'depo', 'muhasebe', 'destek'].includes(hash))
           next = hash
+        else if (hash === 'hesabim')
+          next = ''
         return auth(hash === 'kayit' ? 'kayit' : 'giris')
       }
       if (!demo && hash === 'adresler') {
@@ -663,7 +666,7 @@ export function makeWorkspace({ api, demo, icon, money, notice, pic = (p) => p.i
             link('eposta-dogrula?email=' + encodeURIComponent(data.email), 'E-posta doğrulama ekranına git', 'link full')
           return
         }
-        return signedIn()
+        return signedIn(cmd === 'register' ? 'hesabim' : undefined)
       }
       if (cmd === 'verify-email') {
         await api('verify-email', data)
