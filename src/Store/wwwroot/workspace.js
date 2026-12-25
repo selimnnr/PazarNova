@@ -1,4 +1,4 @@
-import { roles, staffLinks, management } from './management.js?v=15'
+import { roles, staffLinks, management } from './management.js?v=16'
 const operator = (role) => ['admin', 'super_admin'].includes(role)
 const staffOnly = (role) => ['warehouse', 'finance', 'support'].includes(role)
 const categories = ['Suluk & Matara', 'Saklama Kapları', 'Hazırlık', 'Beslenme Kutuları']
@@ -189,7 +189,7 @@ export function makeWorkspace({ api, demo, icon, money, notice, pic = (p) => p.i
       ['favoriler', 'Heart', 'Favorilerim'],
     ]
     if (!demo) links.push(['adresler', 'Truck', 'Adreslerim'])
-    if (!staffOnly(me.role)) links.push(['satici', 'Boxes', 'Satıcı paneli'])
+    if (!staffOnly(me.role)) links.push(['satici', 'Boxes', operator(me.role) ? 'Katalog yönetimi' : 'Satıcı paneli'])
     if (['seller', 'admin', 'super_admin'].includes(me.role)) links.push(['urun', 'Plus', 'Ürün ekle'])
     if (operator(me.role)) links.push(['yonetim', 'ShieldCheck', 'Başvurular'])
     if (!demo) links.push(...staffLinks(me.role))
@@ -278,8 +278,9 @@ export function makeWorkspace({ api, demo, icon, money, notice, pic = (p) => p.i
             .join('') +
           '</div></div>'
         : ''
+    const isOp = operator(me.role)
     frame(
-      title('Satıcı paneli', link('urun', '' + icon('Plus') + 'Ürün ekle', 'primary')) +
+      title(isOp ? 'Katalog yönetimi' : 'Satıcı paneli', link('urun', '' + icon('Plus') + 'Ürün ekle', 'primary')) +
         '<div class="metrics">' +
         [
           ['Toplam ürün', inventory.length],
@@ -290,14 +291,19 @@ export function makeWorkspace({ api, demo, icon, money, notice, pic = (p) => p.i
           .join('') +
         '</div>' +
         payoutHtml +
-        '<div class="paper stock"><div class="worktitle"><h3>Ürünlerim</h3><input type="search" id="find-item" placeholder="Ürün ara" aria-label="Ürünlerimde ara"></div><div id="rows"></div></div>',
+        '<div class="paper stock"><div class="worktitle"><h3>' +
+        (isOp ? 'Tüm katalog (Platform + Satıcılar)' : 'Ürünlerim') +
+        '</h3><input type="search" id="find-item" placeholder="' +
+        (isOp ? 'Ürün, marka veya satıcı ara' : 'Ürün ara') +
+        '" aria-label="Ürünlerde ara"></div><div id="rows"></div></div>',
     )
     $('#find-item').oninput = (e) => rows(e.target.value)
     rows('')
   }
   function rows(q) {
+    const isOp = operator(me.role)
     const visible = inventory.filter((x) =>
-      ((x.brand || '') + ' ' + x.name + ' ' + x.color + ' ' + x.volume)
+      ((x.brand || '') + ' ' + x.name + ' ' + x.color + ' ' + x.volume + ' ' + (x.sellerName || ''))
         .toLocaleLowerCase('tr')
         .includes(q.toLocaleLowerCase('tr')),
     )
@@ -311,6 +317,7 @@ export function makeWorkspace({ api, demo, icon, money, notice, pic = (p) => p.i
             esc(p.name) +
             '</b><small>' +
             esc((p.brand || 'Kutuva') + ' · ' + p.volume + ' · ' + p.color) +
+            (isOp && p.sellerName ? ' · Satıcı: ' + esc(p.sellerName) : '') +
             '</small></div><div><b>' +
             money(p.price) +
             '</b><small>' +

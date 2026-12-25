@@ -185,11 +185,38 @@ public static class ShopEndpoints
         {
             var profile = await Profile(db, u);
             if (profile.Suspended || !Roles.CanEditInventory(profile.Role)) return Results.Forbid();
+            var isOp = Roles.IsOperator(profile.Role);
             var rows = await db.Products.AsNoTracking()
-                .Where(p => Roles.IsOperator(profile.Role) || p.SellerId == profile.Id)
+                .Where(p => isOp || p.SellerId == profile.Id)
                 .OrderByDescending(p => p.Id)
                 .ToListAsync();
-            return Results.Ok(Paginate(rows, page, pageSize, ctx));
+            var sellerNames = isOp
+                ? await db.Profiles.AsNoTracking().ToDictionaryAsync(
+                    x => x.Id,
+                    x => !string.IsNullOrWhiteSpace(x.Shop) ? x.Shop : (!string.IsNullOrWhiteSpace(x.Name) ? x.Name : x.Id[..Math.Min(8, x.Id.Length)]))
+                : new Dictionary<string, string>();
+            var dto = rows.Select(p => new
+            {
+                p.Id,
+                p.Brand,
+                p.Name,
+                p.Volume,
+                p.Color,
+                p.Category,
+                p.Description,
+                p.Price,
+                p.Stock,
+                p.Images,
+                p.Zoom,
+                p.Source,
+                p.Rating,
+                p.Active,
+                p.Reviews,
+                sellerName = string.IsNullOrEmpty(p.SellerId)
+                    ? "Kutuva (Platform)"
+                    : (sellerNames.TryGetValue(p.SellerId, out var sn) ? sn : (string.IsNullOrWhiteSpace(profile.Shop) ? profile.Name : profile.Shop))
+            }).ToList();
+            return Results.Ok(Paginate(dto, page, pageSize, ctx));
         });
 
         account.MapPost("/inventory", SaveProduct).RequireRateLimiting("write");

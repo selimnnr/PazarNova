@@ -96,6 +96,9 @@ public sealed class SellerTests : IClassFixture<StoreFactory>
         var id = (await response.Content.ReadFromJsonAsync<Product>())!.Id;
         var edit = item with { id = id, price = 65000, image = (string)null! };
         Assert.Empty((await other.GetFromJsonAsync<Product[]>("/api/inventory"))!);
+        var adminInv = await admin.GetFromJsonAsync<System.Text.Json.JsonElement[]>("/api/inventory");
+        Assert.Equal("Kutuva (Platform)", adminInv!.Single(x => x.GetProperty("id").GetInt32() == 1).GetProperty("sellerName").GetString());
+        Assert.Equal("Kutuva Seçki", adminInv!.Single(x => x.GetProperty("id").GetInt32() == id).GetProperty("sellerName").GetString());
         Assert.Equal(HttpStatusCode.Forbidden, (await other.PostAsJsonAsync("/api/inventory", edit)).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await seller.PostAsJsonAsync("/api/inventory", edit with { id = 1 })).StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, (await seller.PostAsJsonAsync("/api/inventory", edit with { previousStock = 8 })).StatusCode);
