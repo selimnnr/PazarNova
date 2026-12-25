@@ -192,7 +192,7 @@ public static class ShopEndpoints
             return Results.Ok(Paginate(rows, page, pageSize, ctx));
         });
 
-        account.MapPost("/inventory", SaveProduct);
+        account.MapPost("/inventory", SaveProduct).RequireRateLimiting("write");
 
         account.MapGet("/users", async (int? page, int? pageSize, HttpContext ctx, ClaimsPrincipal u, StoreDb db, IConfiguration cfg) =>
         {
@@ -486,11 +486,12 @@ public static class ShopEndpoints
             return Results.Content(raw, "application/json");
         });
 
-        account.MapGet("/admin/system", async (HttpContext ctx, ClaimsPrincipal u, StoreDb db, IPaymentGateway gateway, IHttpClientFactory httpFactory, CancellationToken ct) =>
+        account.MapGet("/admin/system", async (HttpContext ctx, ClaimsPrincipal u, StoreDb db, IConfiguration cfg, IPaymentGateway gateway, IHttpClientFactory httpFactory, CancellationToken ct) =>
         {
             var me = await Profile(db, u);
             if (me.Suspended || me.Role != Roles.SuperAdmin) return Results.Forbid();
 
+            var storeVersion = string.IsNullOrWhiteSpace(cfg["App:Version"]) ? "local" : cfg["App:Version"]!.Trim();
             var swStore = System.Diagnostics.Stopwatch.StartNew();
             var dbOk = await db.Database.CanConnectAsync(ct);
             swStore.Stop();
@@ -498,6 +499,7 @@ public static class ShopEndpoints
             bool payOk = false;
             long payMs = 0;
             string payProvider = gateway.Name;
+            string payVersion = "—";
             if (gateway.IsMicroservice)
             {
                 var swPay = System.Diagnostics.Stopwatch.StartNew();
@@ -508,6 +510,13 @@ public static class ShopEndpoints
                     req.Headers.Add("X-Correlation-ID", ctx.TraceIdentifier);
                     using var res = await client.SendAsync(req, ct);
                     payOk = res.IsSuccessStatusCode;
+                    if (payOk)
+                    {
+                        var body = await res.Content.ReadAsStringAsync(ct);
+                        using var doc = JsonDocument.Parse(body);
+                        if (doc.RootElement.TryGetProperty("version", out var vEl) && vEl.GetString() is string pv)
+                            payVersion = pv;
+                    }
                 }
                 catch { payOk = false; }
                 swPay.Stop();
@@ -526,11 +535,12 @@ public static class ShopEndpoints
 
             return Results.Ok(new
             {
+                version = storeVersion,
                 correlationId = ctx.TraceIdentifier,
                 services = new object[]
                 {
-                    new { name = "Store API + DB", status = dbOk ? "AKTİF" : "HATA", ok = dbOk, latencyMs = swStore.ElapsedMilliseconds, detail = db.Database.IsNpgsql() ? "PostgreSQL" : "SQLite" },
-                    new { name = "Payments Mikroservisi", status = !gateway.IsMicroservice ? "BAĞLI DEĞİL" : (payOk ? "AKTİF" : "HATA"), ok = !gateway.IsMicroservice || payOk, latencyMs = payMs, detail = payProvider }
+                    new { name = "Store API + DB", status = dbOk ? "AKTİF" : "HATA", ok = dbOk, latencyMs = swStore.ElapsedMilliseconds, detail = $"{(db.Database.IsNpgsql() ? "PostgreSQL" : "SQLite")} · {storeVersion}" },
+                    new { name = "Payments Mikroservisi", status = !gateway.IsMicroservice ? "BAĞLI DEĞİL" : (payOk ? "AKTİF" : "HATA"), ok = !gateway.IsMicroservice || payOk, latencyMs = payMs, detail = gateway.IsMicroservice ? $"{payProvider} · {payVersion}" : payProvider }
                 },
                 metrics = new
                 {

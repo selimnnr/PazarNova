@@ -194,7 +194,9 @@ export async function management(ctx) {
         ['Tahsil edilen sipariş', m.paidOrders ?? 0],
         ['Toplam hesap', m.totalUsers ?? 0],
       ]) +
-      '<div class="paper"><h3>Canlı servis sağlığı</h3><p>Korelasyon ID: <code>' +
+      '<div class="paper"><h3>Canlı servis sağlığı</h3><p>Sürüm: <code>' +
+      esc(rows.version || 'local') +
+      '</code> · Korelasyon ID: <code>' +
       esc(rows.correlationId || '—') +
       '</code></p>' +
       svcs

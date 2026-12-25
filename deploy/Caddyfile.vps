@@ -1,0 +1,57 @@
+# Shared VPS Caddyfile routing both Production and Dev environments of Kutuva.
+# Other future projects on the same VPS can simply attach to `kutuva_proxy`
+# and add their own domain block below without affecting Kutuva.
+
+(security_headers) {
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Frame-Options "DENY"
+		-Server
+	}
+}
+
+(payment_proxy_rules) {
+	# Block all internal HMAC service-to-service APIs from the public internet.
+	@internal path /internal /internal/*
+	respond @internal 404
+
+	@public path /checkout/* /webhooks/* /health
+	handle @public {
+		reverse_proxy {args[0]} {
+			header_up X-Forwarded-Proto {scheme}
+			header_up X-Forwarded-For {remote_host}
+		}
+	}
+	respond 404
+}
+
+# --- PRODUCTION ---
+{$PROD_STORE_DOMAIN} {
+	import security_headers
+	reverse_proxy kutuva-prod-store:8080 {
+		header_up X-Forwarded-Proto {scheme}
+		header_up X-Forwarded-For {remote_host}
+	}
+}
+
+{$PROD_PAYMENT_DOMAIN} {
+	import security_headers
+	import payment_proxy_rules kutuva-prod-payments:8080
+}
+
+# --- DEVELOPMENT / STAGING ---
+{$DEV_STORE_DOMAIN} {
+	import security_headers
+	header X-Robots-Tag "noindex, nofollow"
+	reverse_proxy kutuva-dev-store:8080 {
+		header_up X-Forwarded-Proto {scheme}
+		header_up X-Forwarded-For {remote_host}
+	}
+}
+
+{$DEV_PAYMENT_DOMAIN} {
+	import security_headers
+	header X-Robots-Tag "noindex, nofollow"
+	import payment_proxy_rules kutuva-dev-payments:8080
+}

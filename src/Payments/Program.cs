@@ -54,6 +54,7 @@ using (var scope = app.Services.CreateScope())
 var sharedSecret = cfg["Payment:SharedSecret"] ?? "dev-payments-shared-secret-change-in-prod";
 var defaultCommissionBps = int.TryParse(cfg["Payment:DefaultCommissionBps"], out var bps) ? Math.Clamp(bps, 0, 5000) : 1000;
 var activeProviderName = (cfg["Payment:Provider"] ?? "simulator").Trim().ToLowerInvariant();
+var appVersion = string.IsNullOrWhiteSpace(cfg["App:Version"]) ? "local" : cfg["App:Version"]!.Trim();
 
 app.UseForwardedHeaders();
 
@@ -93,7 +94,7 @@ app.Use(async (ctx, next) =>
 });
 
 app.MapGet("/health", async (PaymentsDb db) =>
-    await db.Database.CanConnectAsync() ? Results.Ok(new { status = "ok", provider = activeProviderName }) : Results.StatusCode(503));
+    await db.Database.CanConnectAsync() ? Results.Ok(new { status = "ok", provider = activeProviderName, version = appVersion }) : Results.StatusCode(503));
 
 // Built-in 3D Secure Simulator checkout page (only for simulator provider).
 app.MapGet("/checkout/{id:guid}", async (Guid id, PaymentsDb db, CancellationToken ct) =>

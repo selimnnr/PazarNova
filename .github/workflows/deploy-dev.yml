@@ -1,0 +1,145 @@
+name: Verify, Build Images & Deploy Dev
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+concurrency:
+  group: kutuva-dev-deploy
+  cancel-in-progress: false
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-audit --no-fund
+      - run: npx playwright-core install chromium
+      - run: dotnet test Kutuva.slnx -c Release
+      - name: Check PostgreSQL container stack and storefront UI
+        run: |
+          export STORE_PASSWORD="$(openssl rand -hex 24)"
+          echo "::add-mask::$STORE_PASSWORD"
+          docker compose up -d --build
+          bash tests/smoke.sh || { docker compose logs --tail 50 store payments db; exit 1; }
+          npm run test:storefront
+          npm run test:management
+
+  build-images:
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      image_tag: ${{ steps.meta.outputs.image_tag }}
+      image_owner: ${{ steps.meta.outputs.image_owner }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compute immutable image tag
+        id: meta
+        run: |
+          OWNER="$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')"
+          TAG="sha-$(git rev-parse --short=7 HEAD)"
+          echo "image_owner=${OWNER}" >> "$GITHUB_OUTPUT"
+          echo "image_tag=${TAG}" >> "$GITHUB_OUTPUT"
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build and push Kutuva Store image
+        run: |
+          OWNER="${{ steps.meta.outputs.image_owner }}"
+          TAG="${{ steps.meta.outputs.image_tag }}"
+          docker build \
+            --build-arg APP=Store \
+            --build-arg APP_VERSION="${TAG}" \
+            -t "ghcr.io/${OWNER}/kutuva-store:${TAG}" \
+            -t "ghcr.io/${OWNER}/kutuva-store:dev-latest" \
+            .
+          docker push "ghcr.io/${OWNER}/kutuva-store:${TAG}"
+          docker push "ghcr.io/${OWNER}/kutuva-store:dev-latest"
+      - name: Build and push Kutuva Payments image
+        run: |
+          OWNER="${{ steps.meta.outputs.image_owner }}"
+          TAG="${{ steps.meta.outputs.image_tag }}"
+          docker build \
+            --build-arg APP=Payments \
+            --build-arg APP_VERSION="${TAG}" \
+            -t "ghcr.io/${OWNER}/kutuva-payments:${TAG}" \
+            -t "ghcr.io/${OWNER}/kutuva-payments:dev-latest" \
+            .
+          docker push "ghcr.io/${OWNER}/kutuva-payments:${TAG}"
+          docker push "ghcr.io/${OWNER}/kutuva-payments:dev-latest"
+
+  deploy-dev:
+    needs: build-images
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check VPS configuration
+        id: check
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+        run: |
+          if [ -z "$VPS_HOST" ]; then
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            {
+              echo "### Immutable images built and pushed to GHCR"
+              echo "- Tag: \`${{ needs.build-images.outputs.image_tag }}\`"
+              echo "- \`VPS_HOST\` secret is not configured yet, so automatic Dev VPS deployment was skipped."
+              echo "- See \`deploy/VPS_DEPLOYMENT_PLAN.md\` to connect a VPS."
+            } >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Deploy immutable image to Dev VPS
+        if: steps.check.outputs.configured == 'true'
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_PORT: ${{ secrets.VPS_PORT }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          GHCR_TOKEN: ${{ secrets.GHCR_READ_TOKEN || secrets.GITHUB_TOKEN }}
+          IMAGE_OWNER: ${{ needs.build-images.outputs.image_owner }}
+          IMAGE_TAG: ${{ needs.build-images.outputs.image_tag }}
+          DEV_STORE_URL: ${{ secrets.DEV_STORE_URL }}
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/id_deploy
+          chmod 600 ~/.ssh/id_deploy
+          PORT="${VPS_PORT:-22}"
+          ssh-keyscan -p "$PORT" -H "$VPS_HOST" >> ~/.ssh/known_hosts
+
+          ssh -i ~/.ssh/id_deploy -p "$PORT" "${VPS_USER}@${VPS_HOST}" bash -s <<EOF
+            set -euo pipefail
+            cd /srv/kutuva-dev
+            echo "${GHCR_TOKEN}" | docker login ghcr.io -u "${IMAGE_OWNER}" --password-stdin
+            sed -i '/^IMAGE_TAG=/d' .env
+            echo "IMAGE_TAG=${IMAGE_TAG}" >> .env
+            docker compose -p kutuva-dev -f compose.yaml -f compose.release.yaml pull store payments
+            docker compose -p kutuva-dev -f compose.yaml -f compose.release.yaml up -d --no-build
+          EOF
+
+          if [ -n "$DEV_STORE_URL" ]; then
+            for i in $(seq 1 15); do
+              BODY="$(curl -fsS "${DEV_STORE_URL%/}/health" || true)"
+              if echo "$BODY" | grep -q "${IMAGE_TAG}"; then
+                echo "Dev verified healthy on ${IMAGE_TAG}: ${BODY}"
+                exit 0
+              fi
+              sleep 2
+            done
+            echo "Dev health check did not report expected version ${IMAGE_TAG}"
+            exit 1
+          fi

@@ -1,7 +1,5 @@
-name: Store checks
+name: Store checks (PR)
 on:
-  push:
-    branches: [main]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -27,6 +25,6 @@ jobs:
           export STORE_PASSWORD="$(openssl rand -hex 24)"
           echo "::add-mask::$STORE_PASSWORD"
           docker compose up -d --build
-          bash tests/smoke.sh || { docker compose logs --tail 50 store db; exit 1; }
+          bash tests/smoke.sh || { docker compose logs --tail 50 store payments db; exit 1; }
           npm run test:storefront
           npm run test:management

@@ -1,0 +1,32 @@
+# Standalone shared Caddy reverse proxy for hosting multiple apps & environments
+# (e.g. Kutuva Dev, Kutuva Prod, and future projects) on a single VPS.
+#
+# First-time setup on VPS:
+#   docker network create kutuva_proxy
+#   docker compose -f deploy/compose.proxy.yaml up -d
+services:
+  caddy:
+    image: caddy:2.9-alpine
+    container_name: vps-caddy-proxy
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      PROD_STORE_DOMAIN: ${PROD_STORE_DOMAIN:?Set PROD_STORE_DOMAIN}
+      PROD_PAYMENT_DOMAIN: ${PROD_PAYMENT_DOMAIN:?Set PROD_PAYMENT_DOMAIN}
+      DEV_STORE_DOMAIN: ${DEV_STORE_DOMAIN:?Set DEV_STORE_DOMAIN}
+      DEV_PAYMENT_DOMAIN: ${DEV_PAYMENT_DOMAIN:?Set DEV_PAYMENT_DOMAIN}
+    volumes:
+      - ./Caddyfile.vps:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks:
+      - kutuva_proxy
+networks:
+  kutuva_proxy:
+    external: true
+volumes:
+  caddy_data:
+  caddy_config:

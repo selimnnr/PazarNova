@@ -12,6 +12,8 @@ COPY src ./src
 RUN dotnet publish src/$APP -c Release --no-restore -o /out -p:UseAppHost=false
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0
+ARG APP_VERSION=local
+ENV App__Version=${APP_VERSION}
 WORKDIR /app
 COPY --from=build /out .
 RUN mkdir -p /app/data/keys /app/data/media && chown -R app:app /app/data

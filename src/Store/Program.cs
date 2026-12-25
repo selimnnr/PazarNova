@@ -63,12 +63,21 @@ builder.Services.ConfigureApplicationCookie(o =>
 });
 
 builder.Services.AddAuthorization();
+var authLimit = int.TryParse(cfg["RateLimit:AuthPerMinute"], out var al) ? Math.Clamp(al, 5, 1000) : 15;
+var orderLimit = int.TryParse(cfg["RateLimit:OrdersPerMinute"], out var ol) ? Math.Clamp(ol, 5, 1000) : 30;
+var writeLimit = int.TryParse(cfg["RateLimit:WritesPerMinute"], out var wl) ? Math.Clamp(wl, 10, 2000) : 60;
 builder.Services.AddRateLimiter(o =>
 {
     o.RejectionStatusCode = 429;
     o.AddPolicy("auth", ctx => RateLimitPartition.GetFixedWindowLimiter(
         ctx.Connection.RemoteIpAddress?.ToString() ?? "-",
-        _ => new FixedWindowRateLimiterOptions { PermitLimit = 15, Window = TimeSpan.FromMinutes(1) }));
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = authLimit, Window = TimeSpan.FromMinutes(1) }));
+    o.AddPolicy("orders", ctx => RateLimitPartition.GetFixedWindowLimiter(
+        ctx.Connection.RemoteIpAddress?.ToString() ?? "-",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = orderLimit, Window = TimeSpan.FromMinutes(1) }));
+    o.AddPolicy("write", ctx => RateLimitPartition.GetFixedWindowLimiter(
+        ctx.Connection.RemoteIpAddress?.ToString() ?? "-",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = writeLimit, Window = TimeSpan.FromMinutes(1) }));
 });
 
 builder.Services.AddDistributedMemoryCache();
@@ -104,6 +113,7 @@ builder.Services.AddScoped<ShopQueries>();
 builder.Services.AddHostedService<Kutuva.Store.PendingOrderReaper>();
 
 var app = builder.Build();
+var appVersion = string.IsNullOrWhiteSpace(cfg["App:Version"]) ? "local" : cfg["App:Version"]!.Trim();
 var seedDemoCatalog = !string.Equals(cfg["Catalog:SeedDemo"], "false", StringComparison.OrdinalIgnoreCase);
 var requireEmailVerification = string.Equals(cfg["Auth:RequireEmailVerification"], "true", StringComparison.OrdinalIgnoreCase);
 var allowIndexing = string.Equals(cfg["Seo:AllowIndexing"], "true", StringComparison.OrdinalIgnoreCase);
@@ -187,7 +197,8 @@ app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
 
-app.MapGet("/health", async (StoreDb db) => await db.Database.CanConnectAsync() ? Results.Ok() : Results.StatusCode(503));
+app.MapGet("/health", async (StoreDb db) =>
+    await db.Database.CanConnectAsync() ? Results.Ok(new { status = "ok", version = appVersion }) : Results.StatusCode(503));
 app.MapGet("/robots.txt", () =>
 {
     var origin = (cfg["PublicUrl"] ?? "http://localhost:5080").TrimEnd('/');
@@ -198,6 +209,7 @@ app.MapGet("/robots.txt", () =>
 });
 app.MapGet("/api/site-config", () => Results.Ok(new
 {
+    version = appVersion,
     allowIndexing,
     requireEmailVerification,
     mediaPublicBaseUrl = cfg["Media:PublicBaseUrl"] ?? "",
@@ -432,7 +444,7 @@ orders.MapPost("/", async (ClaimsPrincipal u, Checkout command, OrderCommands h,
         catch (Exception ex) { log.LogWarning(ex, "Order email failed for {OrderId}", order.Id); }
     }
     return Results.Ok(order);
-});
+}).RequireRateLimiting("orders");
 orders.MapPost("/{id:guid}/cancel", async (Guid id, ClaimsPrincipal u, OrderCommands h, IEmailSender mailer, ILogger<Program> log, CancellationToken ct) =>
 {
     var order = await h.Handle(Owner(u), new Cancel(id), ct);
@@ -446,7 +458,7 @@ orders.MapPost("/{id:guid}/cancel", async (Guid id, ClaimsPrincipal u, OrderComm
         catch (Exception ex) { log.LogWarning(ex, "Cancel email failed for {OrderId}", order.Id); }
     }
     return Results.Ok(order);
-});
+}).RequireRateLimiting("orders");
 
 static string Owner(ClaimsPrincipal user) => user.FindFirstValue(ClaimTypes.NameIdentifier)!;
 

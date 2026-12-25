@@ -1,0 +1,127 @@
+name: Promote to Production
+on:
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: "Dev ortamında test edilen imaj etiketi (ör. sha-07aedb3)"
+        required: true
+        type: string
+      dry_run:
+        description: "Dry run (yalnızca imaj ve Dev sağlığını doğrula, canlıya çıkma)"
+        required: false
+        default: true
+        type: boolean
+concurrency:
+  group: kutuva-prod-promote
+  cancel-in-progress: false
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  promote:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Validate image tag format
+        id: meta
+        run: |
+          TAG="${{ inputs.image_tag }}"
+          if [[ ! "$TAG" =~ ^sha-[0-9a-f]{7,40}$ ]]; then
+            echo "Geçersiz image_tag: '$TAG'. Örnek format: sha-07aedb3"
+            exit 1
+          fi
+          OWNER="$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')"
+          echo "image_owner=${OWNER}" >> "$GITHUB_OUTPUT"
+          echo "image_tag=${TAG}" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Verify immutable images exist in GHCR (no rebuild)
+        run: |
+          OWNER="${{ steps.meta.outputs.image_owner }}"
+          TAG="${{ steps.meta.outputs.image_tag }}"
+          docker manifest inspect "ghcr.io/${OWNER}/kutuva-store:${TAG}" > /dev/null
+          docker manifest inspect "ghcr.io/${OWNER}/kutuva-payments:${TAG}" > /dev/null
+          echo "Verified ghcr.io/${OWNER}/kutuva-store:${TAG} and kutuva-payments:${TAG}"
+
+      - name: Verify Dev environment health (if DEV_STORE_URL is set)
+        env:
+          DEV_STORE_URL: ${{ secrets.DEV_STORE_URL }}
+          IMAGE_TAG: ${{ steps.meta.outputs.image_tag }}
+        run: |
+          if [ -n "$DEV_STORE_URL" ]; then
+            BODY="$(curl -fsS "${DEV_STORE_URL%/}/health")"
+            echo "Dev /health: ${BODY}"
+            if ! echo "$BODY" | grep -q "${IMAGE_TAG}"; then
+              echo "Uyarı: Dev şu anda ${IMAGE_TAG} sürümünü çalıştırmıyor."
+            fi
+          else
+            echo "DEV_STORE_URL tanımlı değil; yalnızca GHCR imaj doğrulaması yapıldı."
+          fi
+
+      - name: Dry run summary
+        if: inputs.dry_run
+        run: |
+          {
+            echo "### Production Promote — DRY RUN PASSED"
+            echo "- Verified Store image: \`ghcr.io/${{ steps.meta.outputs.image_owner }}/kutuva-store:${{ steps.meta.outputs.image_tag }}\`"
+            echo "- Verified Payments image: \`ghcr.io/${{ steps.meta.outputs.image_owner }}/kutuva-payments:${{ steps.meta.outputs.image_tag }}\`"
+            echo "- Production was **not** modified. Re-run with \`dry_run=false\` to deploy."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Promote exact image to Production VPS
+        if: ${{ !inputs.dry_run }}
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_PORT: ${{ secrets.VPS_PORT }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          GHCR_TOKEN: ${{ secrets.GHCR_READ_TOKEN || secrets.GITHUB_TOKEN }}
+          IMAGE_OWNER: ${{ steps.meta.outputs.image_owner }}
+          IMAGE_TAG: ${{ steps.meta.outputs.image_tag }}
+          PROD_STORE_URL: ${{ secrets.PROD_STORE_URL }}
+        run: |
+          if [ -z "$VPS_HOST" ] || [ -z "$VPS_USER" ] || [ -z "$VPS_SSH_KEY" ]; then
+            echo "VPS_HOST, VPS_USER ve VPS_SSH_KEY GitHub Secrets alanlarını tanımlayın."
+            exit 1
+          fi
+
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/id_deploy
+          chmod 600 ~/.ssh/id_deploy
+          PORT="${VPS_PORT:-22}"
+          ssh-keyscan -p "$PORT" -H "$VPS_HOST" >> ~/.ssh/known_hosts
+
+          ssh -i ~/.ssh/id_deploy -p "$PORT" "${VPS_USER}@${VPS_HOST}" bash -s <<EOF
+            set -euo pipefail
+            cd /srv/kutuva-prod
+            echo "${GHCR_TOKEN}" | docker login ghcr.io -u "${IMAGE_OWNER}" --password-stdin
+
+            # Pre-deploy safety snapshot of Production PostgreSQL databases
+            docker compose -p kutuva-prod -f compose.yaml -f compose.release.yaml --profile prod \
+              exec -T backup /usr/local/bin/backup-postgres.sh || true
+
+            sed -i '/^IMAGE_TAG=/d' .env
+            echo "IMAGE_TAG=${IMAGE_TAG}" >> .env
+            docker compose -p kutuva-prod -f compose.yaml -f compose.release.yaml --profile prod pull store payments
+            docker compose -p kutuva-prod -f compose.yaml -f compose.release.yaml --profile prod up -d --no-build
+          EOF
+
+          if [ -n "$PROD_STORE_URL" ]; then
+            for i in $(seq 1 15); do
+              BODY="$(curl -fsS "${PROD_STORE_URL%/}/health" || true)"
+              if echo "$BODY" | grep -q "${IMAGE_TAG}"; then
+                echo "Production verified healthy on ${IMAGE_TAG}: ${BODY}"
+                exit 0
+              fi
+              sleep 2
+            done
+            echo "Production health check did not report expected version ${IMAGE_TAG}"
+            exit 1
+          fi

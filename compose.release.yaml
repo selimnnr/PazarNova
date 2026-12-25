@@ -1,0 +1,59 @@
+# Immutable GHCR release overlay for running isolated Dev and Prod environments
+# on the same VPS behind a single shared Caddy reverse proxy (kutuva_proxy network).
+#
+# Dev example:
+#   docker compose -p kutuva-dev  -f compose.yaml -f compose.release.yaml up -d --no-build
+# Prod example (with daily pg_dump backup profile):
+#   docker compose -p kutuva-prod -f compose.yaml -f compose.release.yaml --profile prod up -d --no-build
+services:
+  store:
+    image: ghcr.io/${IMAGE_OWNER:?Set IMAGE_OWNER}/kutuva-store:${IMAGE_TAG:?Set IMAGE_TAG}
+    restart: unless-stopped
+    ports: !reset []
+    environment:
+      TrustProxy: "true"
+      App__Version: ${IMAGE_TAG}
+    networks:
+      default:
+      kutuva_proxy:
+        aliases:
+          - kutuva-${DEPLOY_ENV:-dev}-store
+  payments:
+    image: ghcr.io/${IMAGE_OWNER:?Set IMAGE_OWNER}/kutuva-payments:${IMAGE_TAG:?Set IMAGE_TAG}
+    restart: unless-stopped
+    ports: !reset []
+    environment:
+      TrustProxy: "true"
+      App__Version: ${IMAGE_TAG}
+    networks:
+      default:
+      kutuva_proxy:
+        aliases:
+          - kutuva-${DEPLOY_ENV:-dev}-payments
+  db:
+    restart: unless-stopped
+    networks:
+      - default
+  backup:
+    profiles: ["prod"]
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      PGHOST: db
+      PGUSER: store
+      PGPASSWORD: ${STORE_PASSWORD:?Set STORE_PASSWORD}
+      BACKUP_DIR: /backups
+      RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-14}
+    volumes:
+      - ./deploy/backup-postgres.sh:/usr/local/bin/backup-postgres.sh:ro
+      - pg_backups:/backups
+    entrypoint: ["/bin/sh", "-c", "while true; do /usr/local/bin/backup-postgres.sh; sleep 86400; done"]
+    depends_on:
+      db: {condition: service_healthy}
+    networks:
+      - default
+networks:
+  kutuva_proxy:
+    external: true
+volumes:
+  pg_backups:

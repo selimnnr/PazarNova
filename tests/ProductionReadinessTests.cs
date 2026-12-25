@@ -19,6 +19,7 @@ public sealed class ProductionStoreFactory : WebApplicationFactory<StoreProgram>
     protected override void ConfigureWebHost(IWebHostBuilder builder) =>
         builder.UseSetting("ConnectionStrings:Local", $"Data Source={path};Pooling=False")
                .UseSetting("DataDir", dataDir)
+               .UseSetting("App:Version", "sha-test123")
                .UseSetting("PublicUrl", "https://kutuva.com")
                .UseSetting("Catalog:SeedDemo", "false")
                .UseSetting("Auth:RequireEmailVerification", "true")
@@ -76,8 +77,13 @@ public sealed class ProductionReadinessTests : IClassFixture<ProductionStoreFact
         Assert.Contains("content=\"index,follow\"", html);
         Assert.DoesNotContain("Fiyatlar örnektir", html);
 
-        // 4. Site config exposes configured company legal details
+        // 4. Site config & health expose configured App:Version and company legal details
+        var health = await client.GetFromJsonAsync<JsonElement>("/health");
+        Assert.Equal("ok", health.GetProperty("status").GetString());
+        Assert.Equal("sha-test123", health.GetProperty("version").GetString());
+
         var cfg = await client.GetFromJsonAsync<JsonElement>("/api/site-config");
+        Assert.Equal("sha-test123", cfg.GetProperty("version").GetString());
         Assert.True(cfg.GetProperty("allowIndexing").GetBoolean());
         Assert.True(cfg.GetProperty("requireEmailVerification").GetBoolean());
         var legal = cfg.GetProperty("legal");
