@@ -107,10 +107,22 @@ public sealed class ProductionReadinessTests : IClassFixture<ProductionStoreFact
         var pwd = $"Verify!9{Guid.NewGuid():N}";
 
         // Register returns requiresVerification=true and does not sign in
+        var weakRes = await client.PostAsJsonAsync("/api/register", new { email, password = "onlylowercase123", name = "Zayıf Parola" });
+        Assert.Equal(HttpStatusCode.BadRequest, weakRes.StatusCode);
+        var weakMsg = (await weakRes.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("error").GetString()!;
+        Assert.Contains("büyük harf", weakMsg);
+        Assert.Contains("özel karakter", weakMsg);
+
         var regRes = await client.PostAsJsonAsync("/api/register", new { email, password = pwd, name = "Doğrulama Test" });
         regRes.EnsureSuccessStatusCode();
         var regBody = await regRes.Content.ReadFromJsonAsync<JsonElement>();
         Assert.True(regBody.GetProperty("requiresVerification").GetBoolean());
+
+        // Duplicate email returns specific Turkish message
+        var dupRes = await client.PostAsJsonAsync("/api/register", new { email, password = pwd, name = "Tekrar" });
+        Assert.Equal(HttpStatusCode.BadRequest, dupRes.StatusCode);
+        var dupMsg = (await dupRes.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("error").GetString()!;
+        Assert.Contains("zaten kayıtlı", dupMsg);
 
         var meBefore = await client.GetFromJsonAsync<JsonElement>("/api/me");
         Assert.Equal(JsonValueKind.Null, meBefore.GetProperty("email").ValueKind);

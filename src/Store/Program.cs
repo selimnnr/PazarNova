@@ -175,6 +175,9 @@ app.Use(async (ctx, next) =>
         try { await next(); }
         catch (ShopException e)
         {
+            var reqLog = ctx.RequestServices.GetRequiredService<ILogger<Program>>();
+            reqLog.LogWarning("ShopException {Method} {Path} from {Ip}: {Reason}",
+                ctx.Request.Method, ctx.Request.Path, ctx.Connection.RemoteIpAddress?.ToString() ?? "-", e.Message);
             ctx.Response.StatusCode = 409;
             await ctx.Response.WriteAsJsonAsync(new { error = e.Message, correlationId = cid });
         }
@@ -232,14 +235,23 @@ app.MapGet("/api/products", async (string? q, int? page, int? pageSize, HttpCont
 });
 app.MapShop();
 
-app.MapPost("/api/register", async (RegisterInput input, UserManager<IdentityUser> users, SignInManager<IdentityUser> auth, StoreDb db, IEmailSender mailer, ILogger<Program> log, CancellationToken ct) =>
+app.MapPost("/api/register", async (RegisterInput input, HttpContext ctx, UserManager<IdentityUser> users, SignInManager<IdentityUser> auth, StoreDb db, IEmailSender mailer, ILogger<Program> log, CancellationToken ct) =>
 {
-    if (!input.Valid()) return Results.BadRequest(new { error = "E-posta ve parola alanlarını kontrol edin." });
+    var ip = ctx.Connection.RemoteIpAddress?.ToString() ?? "-";
+    if (!input.Valid())
+    {
+        log.LogWarning("Register failed (invalid input) from {Ip}", ip);
+        return Results.BadRequest(new { error = "Geçerli bir e-posta adresi ve en az 10 karakterli parola girin." });
+    }
     var email = input.Email.Trim().ToLowerInvariant();
     var user = new IdentityUser { UserName = email, Email = email, EmailConfirmed = !requireEmailVerification };
     var created = await users.CreateAsync(user, input.Password);
     if (!created.Succeeded)
-        return Results.BadRequest(new { error = "Hesap açılamadı. E-posta adresini ve parola kurallarını kontrol edin." });
+    {
+        var codes = string.Join(",", created.Errors.Select(e => e.Code));
+        log.LogWarning("Register failed for {Email} from {Ip}: {Codes}", email, ip, codes);
+        return Results.BadRequest(new { error = DescribeIdentityErrors(created.Errors, "Hesap açılamadı. E-posta adresini ve parola kurallarını kontrol edin.") });
+    }
     var displayName = input.Name?.Trim() ?? "";
     if (displayName.Length > 60 || displayName.IndexOfAny(['<', '>']) >= 0) displayName = "";
     var now = DateTime.UtcNow;
@@ -302,20 +314,35 @@ app.MapPost("/api/resend-verification", async (ForgotInput input, UserManager<Id
     return Results.Ok(new { sent = true, smtp = mailer.IsConfigured });
 }).RequireRateLimiting("auth");
 
-app.MapPost("/api/login", async (Credentials input, SignInManager<IdentityUser> auth, UserManager<IdentityUser> users, StoreDb db) =>
+app.MapPost("/api/login", async (Credentials input, HttpContext ctx, SignInManager<IdentityUser> auth, UserManager<IdentityUser> users, StoreDb db, ILogger<Program> log) =>
 {
-    if (!input.Valid()) return Results.Unauthorized();
+    var ip = ctx.Connection.RemoteIpAddress?.ToString() ?? "-";
+    if (!input.Valid())
+    {
+        log.LogWarning("Login failed (invalid input) from {Ip}", ip);
+        return Results.Unauthorized();
+    }
     var email = input.Email.Trim().ToLowerInvariant();
     var user = await users.FindByEmailAsync(email);
     if (requireEmailVerification && user != null && !user.EmailConfirmed)
     {
         var check = await auth.CheckPasswordSignInAsync(user, input.Password, true);
         if (check.Succeeded)
+        {
+            log.LogWarning("Login blocked (email unconfirmed) for {Email} from {Ip}", email, ip);
             return Results.Json(new { error = "Giriş yapmadan önce e-posta adresinizi doğrulayın.", code = "email_unconfirmed" }, statusCode: 403);
+        }
+        log.LogWarning("Login failed for {Email} from {Ip}: lockedOut={Locked}", email, ip, check.IsLockedOut);
         return Results.Unauthorized();
     }
     var res = await auth.PasswordSignInAsync(email, input.Password, false, true);
-    if (!res.Succeeded) return Results.Unauthorized();
+    if (!res.Succeeded)
+    {
+        log.LogWarning("Login failed for {Email} from {Ip}: lockedOut={Locked}", email, ip, res.IsLockedOut);
+        if (res.IsLockedOut)
+            return Results.Json(new { error = "Çok fazla hatalı deneme nedeniyle hesap geçici olarak kilitlendi. Birkaç dakika sonra tekrar deneyin." }, statusCode: 423);
+        return Results.Unauthorized();
+    }
     if (user != null)
     {
         var profile = await db.Profiles.FindAsync(user.Id);
@@ -339,7 +366,7 @@ app.MapPost("/api/password", async (PasswordChange input, ClaimsPrincipal princi
     if (user == null) return Results.Unauthorized();
     var changed = await users.ChangePasswordAsync(user, input.CurrentPassword, input.NewPassword);
     if (!changed.Succeeded)
-        return Results.BadRequest(new { error = "Parola güncellenemedi. Mevcut parolanızı ve yeni parola kurallarını kontrol edin." });
+        return Results.BadRequest(new { error = DescribeIdentityErrors(changed.Errors, "Parola güncellenemedi. Mevcut parolanızı ve yeni parola kurallarını kontrol edin.") });
     await auth.RefreshSignInAsync(user);
     return Results.Ok();
 }).RequireAuthorization().RequireRateLimiting("auth");
@@ -377,7 +404,7 @@ app.MapPost("/api/reset-password", async (ResetPasswordInput input, UserManager<
         return Results.BadRequest(new { error = "Sıfırlama bağlantısı geçersiz veya süresi dolmuş." });
     var res = await users.ResetPasswordAsync(user, input.Token, input.NewPassword);
     if (!res.Succeeded)
-        return Results.BadRequest(new { error = "Parola sıfırlanamadı. Bağlantı süresi dolmuş veya parola kuralları sağlanmamış olabilir." });
+        return Results.BadRequest(new { error = DescribeIdentityErrors(res.Errors, "Parola sıfırlanamadı. Bağlantı süresi dolmuş veya parola kuralları sağlanmamış olabilir.") });
     return Results.Ok();
 }).RequireRateLimiting("auth");
 
@@ -461,6 +488,29 @@ orders.MapPost("/{id:guid}/cancel", async (Guid id, ClaimsPrincipal u, OrderComm
 }).RequireRateLimiting("orders");
 
 static string Owner(ClaimsPrincipal user) => user.FindFirstValue(ClaimTypes.NameIdentifier)!;
+
+static string DescribeIdentityErrors(IEnumerable<IdentityError> errors, string fallback)
+{
+    var messages = new List<string>();
+    foreach (var e in errors)
+    {
+        var msg = e.Code switch
+        {
+            "DuplicateEmail" or "DuplicateUserName" => "Bu e-posta adresi zaten kayıtlı. Giriş yapmayı veya parola sıfırlamayı deneyin.",
+            "InvalidEmail" or "InvalidUserName" => "Geçerli bir e-posta adresi girin.",
+            "PasswordTooShort" => "Parola en az 10 karakter olmalı.",
+            "PasswordRequiresUpper" => "Parolada en az bir büyük harf (A-Z) olmalı.",
+            "PasswordRequiresLower" => "Parolada en az bir küçük harf (a-z) olmalı.",
+            "PasswordRequiresDigit" => "Parolada en az bir rakam (0-9) olmalı.",
+            "PasswordRequiresNonAlphanumeric" => "Parolada en az bir özel karakter (!@#$%^&*._-) olmalı.",
+            "PasswordMismatch" => "Mevcut parolanız hatalı.",
+            "InvalidToken" => "Bağlantı geçersiz veya süresi dolmuş.",
+            _ => null
+        };
+        if (msg != null && !messages.Contains(msg)) messages.Add(msg);
+    }
+    return messages.Count > 0 ? string.Join(" ", messages) : fallback;
+}
 
 app.MapGet("/sitemap.xml", async (StoreDb db) =>
 {
