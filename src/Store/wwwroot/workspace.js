@@ -1,4 +1,4 @@
-import { roles, staffLinks, management } from './management.js?v=16'
+import { roles, staffLinks, management } from './management.js?v=17'
 const operator = (role) => ['admin', 'super_admin'].includes(role)
 const staffOnly = (role) => ['warehouse', 'finance', 'support'].includes(role)
 const categories = ['Suluk & Matara', 'Saklama Kapları', 'Hazırlık', 'Beslenme Kutuları']
@@ -190,7 +190,7 @@ export function makeWorkspace({ api, demo, icon, money, notice, pic = (p) => p.i
     ]
     if (!demo) links.push(['adresler', 'Truck', 'Adreslerim'])
     if (!staffOnly(me.role)) links.push(['satici', 'Boxes', operator(me.role) ? 'Katalog yönetimi' : 'Satıcı paneli'])
-    if (['seller', 'admin', 'super_admin'].includes(me.role)) links.push(['urun', 'Plus', 'Ürün ekle'])
+    if (me.role === 'seller') links.push(['urun', 'Plus', 'Ürün ekle'])
     if (operator(me.role)) links.push(['yonetim', 'ShieldCheck', 'Başvurular'])
     if (!demo) links.push(...staffLinks(me.role))
     root.innerHTML =
@@ -553,7 +553,7 @@ export function makeWorkspace({ api, demo, icon, money, notice, pic = (p) => p.i
         }
         if (!['seller', 'admin', 'super_admin'].includes(me.role)) {
           sellerStart()
-          if (demo && hash === 'urun') {
+          if (demo && (hash === 'urun' || hash === 'satici')) {
             $('.workarea').insertAdjacentHTML(
               'afterbegin',
               '<div class="paper promo"><h3>Ürün eklemek için satıcı profiline geçin</h3><p>Deneme ürünleri yalnızca bu tarayıcıya kaydedilir.</p>' +
@@ -585,9 +585,10 @@ export function makeWorkspace({ api, demo, icon, money, notice, pic = (p) => p.i
     me = account
     $('#account-label').textContent = me.email ? 'Hesabım' : 'Giriş yap'
     const hideSeller = staffOnly(me.role)
-    for (const sel of ['.bar .new-product', '.bar .sell']) {
-      const el = $(sel)
-      if (el) el.hidden = hideSeller
+    const sellEl = $('.bar .sell')
+    if (sellEl) {
+      sellEl.hidden = hideSeller
+      sellEl.innerHTML = icon('Boxes') + (operator(me.role) ? 'Katalog yönetimi' : 'Satıcı paneli')
     }
   }
   function go(dest) {
