@@ -3,8 +3,10 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Distributed;
 using Kutuva.Application;
+using Kutuva.Application.Invoicing;
 using Kutuva.Domain;
 using Kutuva.Infrastructure;
+using Kutuva.Infrastructure.Invoicing;
 
 public static class ShopEndpoints
 {
@@ -558,6 +560,8 @@ public static class ShopEndpoints
 
             var pendingCount = await db.Orders.CountAsync(o => !o.Cancelled && o.PaymentStatus == "pending", ct);
             var paidCount = await db.Orders.CountAsync(o => o.PaymentStatus == "paid" || o.PaymentStatus == "partially_refunded", ct);
+            var refundRequiredCount = await db.Orders.CountAsync(o => o.PaymentStatus == "refund_required", ct);
+            var failedInvoicesCount = await db.Invoices.CountAsync(i => i.Status == InvoiceStatuses.Failed || i.Status == InvoiceStatuses.DeadLetter, ct);
             var demoCatalogActive = await db.Products.CountAsync(p => p.Active && p.SellerId == "" && p.Source != "", ct);
 
             return Results.Ok(new
@@ -573,6 +577,8 @@ public static class ShopEndpoints
                 {
                     pendingPayments = pendingCount,
                     paidOrders = paidCount,
+                    refundRequired = refundRequiredCount,
+                    failedInvoices = failedInvoicesCount,
                     totalUsers = usersById.Count,
                     demoCatalogActive
                 },
@@ -639,6 +645,217 @@ public static class ShopEndpoints
                 order.Status = OrderStatuses.Returned;
             await db.SaveChangesAsync(ct);
             return Results.Ok(new { order.Id, order.PaymentStatus, order.RefundedKurus, res.ProviderRefundRef });
+        });
+
+        // --- Phase 1b: Invoicing endpoints ---
+        account.MapGet("/orders/{id:guid}/invoices", async (Guid id, ClaimsPrincipal u, StoreDb db, CancellationToken ct) =>
+        {
+            var me = await Profile(db, u);
+            if (me.Suspended) return Results.Forbid();
+            var order = await db.Orders.AsNoTracking().SingleOrDefaultAsync(o => o.Id == id, ct);
+            if (order == null) return Results.NotFound();
+            var isFinanceOrOp = me.Role == Roles.Finance || Roles.IsOperator(me.Role);
+            if (order.Owner != me.Id && !isFinanceOrOp) return Results.Forbid();
+            var list = await db.Invoices.AsNoTracking()
+                .Where(i => i.OrderId == id && (isFinanceOrOp || i.Kind == InvoiceKinds.Sale))
+                .OrderByDescending(i => i.CreatedUtc)
+                .Select(i => new { i.Id, i.OrderId, i.Kind, i.IssuerSellerId, i.Status, i.Provider, i.InvoiceNumber, i.TotalKurus, i.CreatedUtc, i.CompletedUtc })
+                .ToListAsync(ct);
+            return Results.Ok(list);
+        });
+
+        account.MapGet("/orders/{id:guid}/invoice.pdf", async (Guid id, ClaimsPrincipal u, StoreDb db, IInvoiceProvider invProvider, CancellationToken ct) =>
+        {
+            var me = await Profile(db, u);
+            if (me.Suspended) return Results.Forbid();
+            var order = await db.Orders.AsNoTracking().SingleOrDefaultAsync(o => o.Id == id, ct);
+            if (order == null) return Results.NotFound();
+            if (order.Owner != me.Id && me.Role != Roles.Finance && !Roles.IsOperator(me.Role)) return Results.Forbid();
+            var inv = await db.Invoices.AsNoTracking()
+                .Where(i => i.OrderId == id && i.Kind == InvoiceKinds.Sale)
+                .OrderBy(i => i.CreatedUtc)
+                .FirstOrDefaultAsync(ct);
+            if (inv == null) return Results.NotFound();
+            if (inv.Status == InvoiceStatuses.Queued)
+            {
+                await InvoiceProcessor.ProcessDueAsync(db, invProvider, ct);
+                inv = await db.Invoices.AsNoTracking().SingleOrDefaultAsync(i => i.Id == inv.Id, ct);
+            }
+            if (inv == null || inv.Status != InvoiceStatuses.Issued)
+                return Results.Conflict(new { error = "Fatura henüz hazırlanıyor. Kısa süre sonra tekrar deneyin." });
+            var pdf = await invProvider.GetPdfAsync(InvoiceProcessor.ToDraft(inv), inv.ProviderRef, inv.InvoiceNumber, ct);
+            return Results.File(pdf, "application/pdf", $"{inv.InvoiceNumber}.pdf");
+        });
+
+        account.MapGet("/invoices/{id:guid}/pdf", async (Guid id, ClaimsPrincipal u, StoreDb db, IInvoiceProvider invProvider, CancellationToken ct) =>
+        {
+            var me = await Profile(db, u);
+            if (me.Suspended) return Results.Forbid();
+            var inv = await db.Invoices.AsNoTracking().SingleOrDefaultAsync(i => i.Id == id, ct);
+            if (inv == null) return Results.NotFound();
+            var order = await db.Orders.AsNoTracking().SingleOrDefaultAsync(o => o.Id == inv.OrderId, ct);
+            var isFinanceOrOp = me.Role == Roles.Finance || Roles.IsOperator(me.Role);
+            var isSellerOwner = inv.IssuerSellerId == me.Id || inv.RecipientSellerId == me.Id;
+            var isBuyer = order != null && order.Owner == me.Id && inv.Kind == InvoiceKinds.Sale;
+            if (!isFinanceOrOp && !isSellerOwner && !isBuyer) return Results.Forbid();
+            if (inv.Status != InvoiceStatuses.Issued)
+                return Results.Conflict(new { error = "Fatura henüz kesilmedi." });
+            var pdf = await invProvider.GetPdfAsync(InvoiceProcessor.ToDraft(inv), inv.ProviderRef, inv.InvoiceNumber, ct);
+            return Results.File(pdf, "application/pdf", $"{inv.InvoiceNumber}.pdf");
+        });
+
+        account.MapGet("/finance/invoices", async (ClaimsPrincipal u, StoreDb db, CancellationToken ct) =>
+        {
+            var me = await Profile(db, u);
+            if (me.Suspended || (me.Role != Roles.Finance && !Roles.IsOperator(me.Role))) return Results.Forbid();
+            var list = await db.Invoices.AsNoTracking()
+                .OrderByDescending(i => i.CreatedUtc)
+                .Take(50)
+                .Select(i => new
+                {
+                    i.Id,
+                    i.OrderId,
+                    i.Kind,
+                    i.IssuerSellerId,
+                    i.RecipientSellerId,
+                    i.TotalKurus,
+                    i.Status,
+                    i.Provider,
+                    i.InvoiceNumber,
+                    i.Attempts,
+                    i.LastError,
+                    i.CreatedUtc,
+                    i.CompletedUtc
+                })
+                .ToListAsync(ct);
+            return Results.Ok(list);
+        });
+
+        account.MapPost("/finance/invoices/{id:guid}/retry", async (Guid id, ClaimsPrincipal u, StoreDb db, IInvoiceProvider invProvider, CancellationToken ct) =>
+        {
+            var me = await Profile(db, u);
+            if (me.Suspended || (me.Role != Roles.Finance && !Roles.IsOperator(me.Role))) return Results.Forbid();
+            var now = DateTime.UtcNow;
+            var changed = await db.Invoices
+                .Where(i => i.Id == id && (i.Status == InvoiceStatuses.Failed || i.Status == InvoiceStatuses.DeadLetter))
+                .ExecuteUpdateAsync(s => s
+                    .SetProperty(i => i.Status, InvoiceStatuses.Queued)
+                    .SetProperty(i => i.Attempts, 0)
+                    .SetProperty(i => i.NextAttemptUtc, now)
+                    .SetProperty(i => i.LeaseUntilUtc, (DateTime?)null)
+                    .SetProperty(i => i.LeaseOwner, "")
+                    .SetProperty(i => i.LastError, "")
+                    .SetProperty(i => i.UpdatedUtc, now), ct);
+            if (changed != 1) throw new ShopException("Yalnızca başarısız veya durdurulmuş faturalar yeniden kuyruğa alınabilir.");
+            await InvoiceProcessor.ProcessDueAsync(db, invProvider, ct);
+            var updated = await db.Invoices.AsNoTracking().SingleAsync(i => i.Id == id, ct);
+            return Results.Ok(new { updated.Id, updated.Status, updated.InvoiceNumber, updated.LastError });
+        });
+
+        // --- Phase 1c: Customer RMA / Return Requests ---
+        account.MapGet("/returns", async (ClaimsPrincipal u, StoreDb db, CancellationToken ct) =>
+        {
+            var me = await Profile(db, u);
+            if (me.Suspended) return Results.Forbid();
+            var isStaff = me.Role is Roles.Support or Roles.Warehouse or Roles.Finance || Roles.IsOperator(me.Role);
+            var query = db.ReturnRequests.AsNoTracking();
+            if (!isStaff) query = query.Where(r => r.Owner == me.Id);
+            var list = await query.OrderByDescending(r => r.CreatedUtc).Take(50).ToListAsync(ct);
+            return Results.Ok(list);
+        });
+
+        account.MapPost("/orders/{id:guid}/returns", async (Guid id, CreateReturnInput input, ClaimsPrincipal u, StoreDb db, CancellationToken ct) =>
+        {
+            var me = await Profile(db, u);
+            if (me.Suspended) throw new ShopException("Hesabınız askıya alındı.");
+            var reason = Clean(input.Reason, 400);
+            var order = await db.Orders.AsNoTracking().SingleOrDefaultAsync(o => o.Id == id && o.Owner == me.Id, ct);
+            if (order == null) return Results.NotFound();
+            if (order.Cancelled || order.Status is OrderStatuses.Cancelled or OrderStatuses.Returned)
+                throw new ShopException("İptal edilmiş veya iade edilmiş sipariş için talep açılamaz.");
+            if (order.Status == OrderStatuses.Preparing)
+                throw new ShopException("Hazırlanan siparişi doğrudan iptal edebilirsiniz.");
+            var exists = await db.ReturnRequests.AsNoTracking()
+                .AnyAsync(r => r.OrderId == id && r.Status != ReturnStatuses.Rejected, ct);
+            if (exists) throw new ShopException("Bu sipariş için aktif bir iade talebiniz zaten var.");
+
+            var now = DateTime.UtcNow;
+            var rma = new ReturnRequest
+            {
+                OrderId = id,
+                Owner = me.Id,
+                Reason = reason,
+                Status = ReturnStatuses.Requested,
+                RefundAmountKurus = order.Total,
+                CreatedUtc = now,
+                UpdatedUtc = now
+            };
+            db.ReturnRequests.Add(rma);
+            try { await db.SaveChangesAsync(ct); }
+            catch (DbUpdateException) { throw new ShopException("Bu sipariş için aktif bir iade talebiniz zaten var."); }
+            return Results.Ok(rma);
+        }).RequireRateLimiting("write");
+
+        account.MapPost("/returns/{id:guid}/decision", async (Guid id, ReturnDecisionInput input, ClaimsPrincipal u, StoreDb db, CancellationToken ct) =>
+        {
+            var me = await Profile(db, u);
+            if (me.Suspended || (me.Role != Roles.Support && !Roles.IsOperator(me.Role))) return Results.Forbid();
+            var rma = await db.ReturnRequests.SingleOrDefaultAsync(r => r.Id == id, ct);
+            if (rma == null) return Results.NotFound();
+            if (rma.Status != ReturnStatuses.Requested)
+                throw new ShopException("Bu iade talebi zaten değerlendirilmiş.");
+            rma.Status = input.Approve ? ReturnStatuses.Approved : ReturnStatuses.Rejected;
+            rma.DecisionNote = string.IsNullOrWhiteSpace(input.Note) ? "" : Clean(input.Note, 300);
+            rma.DecidedBy = me.Id;
+            rma.UpdatedUtc = DateTime.UtcNow;
+            await db.SaveChangesAsync(ct);
+            return Results.Ok(rma);
+        });
+
+        account.MapPost("/returns/{id:guid}/receive", async (Guid id, ClaimsPrincipal u, StoreDb db, IPaymentGateway gateway, IDistributedCache cache, ILogger<Program> log, CancellationToken ct) =>
+        {
+            var me = await Profile(db, u);
+            if (me.Suspended || (me.Role != Roles.Warehouse && !Roles.IsOperator(me.Role))) return Results.Forbid();
+
+            Guid orderId;
+            bool shouldRefundPayment = false;
+            await using (var tx = await db.Database.BeginTransactionAsync(ct))
+            {
+                var rma = await db.ReturnRequests.SingleOrDefaultAsync(r => r.Id == id, ct);
+                if (rma == null) return Results.NotFound();
+                if (rma.Status != ReturnStatuses.Approved)
+                    throw new ShopException("Yalnızca onaylanmış iade talepleri teslim alınabilir.");
+                var order = await db.Orders.SingleOrDefaultAsync(o => o.Id == rma.OrderId, ct);
+                if (order == null) return Results.NotFound();
+
+                orderId = order.Id;
+                if (!rma.StockRestored)
+                {
+                    foreach (var item in JsonSerializer.Deserialize<Item[]>(order.Lines, JsonSerializerOptions.Web) ?? [])
+                    {
+                        await db.Products.Where(p => p.Id == item.Id)
+                            .ExecuteUpdateAsync(s => s.SetProperty(p => p.Stock, p => p.Stock + item.Quantity), ct);
+                    }
+                    rma.StockRestored = true;
+                }
+                order.Status = OrderStatuses.Returned;
+                rma.Status = ReturnStatuses.Received;
+                rma.UpdatedUtc = DateTime.UtcNow;
+                shouldRefundPayment = gateway.IsMicroservice && order.PaymentStatus is "paid" or "partially_refunded";
+                if (shouldRefundPayment)
+                    order.PaymentStatus = "refund_required";
+                await db.SaveChangesAsync(ct);
+                await tx.CommitAsync(ct);
+            }
+
+            try { await cache.RemoveAsync(Catalog.CacheKey, ct); }
+            catch (Exception ex) { log.LogWarning(ex, "Unable to clear product cache after RMA receive"); }
+
+            if (shouldRefundPayment)
+                await Kutuva.Store.PendingOrderReaper.TryRefundSingleAsync(db, gateway, orderId, ct);
+
+            var finalRma = await db.ReturnRequests.AsNoTracking().SingleAsync(r => r.Id == id, ct);
+            return Results.Ok(finalRma);
         });
 
         app.MapGet("/api/media/{id:guid}", async (Guid id, HttpContext ctx, IMediaStore media, CancellationToken ct) =>
@@ -781,4 +998,6 @@ public static class ShopEndpoints
     record OperationsRequest(string Area, int? Page = null, int? PageSize = null);
     record OperateRequest(string Area, string Item, string Val, string? Previous, string? Carrier = null, string? TrackingNo = null);
     record RefundOrderRequest(int? AmountKurus, string? Reason, string? IdempotencyKey);
+    record CreateReturnInput(string Reason);
+    record ReturnDecisionInput(bool Approve, string? Note = null);
 }

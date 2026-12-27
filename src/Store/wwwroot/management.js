@@ -193,6 +193,8 @@ export async function management(ctx) {
         ['Bekleyen ödeme', m.pendingPayments ?? 0],
         ['Tahsil edilen sipariş', m.paidOrders ?? 0],
         ['Toplam hesap', m.totalUsers ?? 0],
+        ['İade bekleyen geç ödeme', m.refundRequired ?? 0],
+        ['Başarısız fatura', m.failedInvoices ?? 0],
       ]) +
       '<div class="paper"><h3>Canlı servis sağlığı</h3><p>Sürüm: <code>' +
       esc(rows.version || 'local') +
@@ -233,11 +235,37 @@ export async function management(ctx) {
     return
   }
   if (area === 'finance') {
-    const [ledger, refundable] = await Promise.all([
+    const [ledger, refundable, invoices] = await Promise.all([
       api('finance/ledger').catch(() => null),
       api('finance/refundable-orders').catch(() => []),
+      api('finance/invoices').catch(() => []),
     ])
     if (!active()) return
+    const invStatusLabel = {
+      queued: 'Kuyrukta',
+      processing: 'İşleniyor',
+      issued: 'Kesildi',
+      failed: 'Hatalı',
+      dead_letter: 'Müdahale Gerekli',
+    }
+    const invoicesHtml =
+      '<div class="paper"><h3>Faturalar (e-Arşiv / e-Fatura)</h3>' +
+      (invoices.length
+        ? invoices
+            .map(
+              (i) =>
+                `<div class="ops-row"><div><b>${esc(i.invoiceNumber || '#' + i.orderId.slice(0, 8).toUpperCase())} · ${i.kind === 'commission' ? 'Komisyon' : 'Satış'} · ${money(i.totalKurus)}</b><small>Sipariş: ${esc(i.orderId.slice(0, 8).toUpperCase())} · Düzenleyen: ${esc(i.issuerSellerId)} · ${date(i.createdUtc)}${i.lastError ? ' · Hata: ' + esc(i.lastError) : ''}</small></div>` +
+                `<div><span class="pill ${i.status === 'issued' ? '' : 'off'}">${esc(invStatusLabel[i.status] || i.status)}</span>` +
+                (i.status === 'issued'
+                  ? ` <a class="mini" href="api/invoices/${esc(i.id)}/pdf" target="_blank" rel="noopener">PDF</a>`
+                  : ['failed', 'dead_letter'].includes(i.status)
+                    ? ` <button class="mini" data-inv-retry="${esc(i.id)}">Tekrar dene</button>`
+                    : '') +
+                '</div></div>',
+            )
+            .join('')
+        : empty('Henüz fatura kaydı yok.')) +
+      '</div>'
     const sum = (k) => rows.reduce((s, r) => s + Number(r[k]), 0)
     const ledgerHtml = ledger?.connected
       ? `<div class="paper"><h3>Ödeme mikroservisi · Komisyon ve hakediş</h3><p>Sağlayıcı: <strong>${esc(ledger.provider)}</strong> · Varsayılan komisyon: %${(ledger.defaultCommissionBps / 100).toFixed(2)}</p>` +
@@ -275,6 +303,7 @@ export async function management(ctx) {
         ['İptal hariç toplam', money(sum('total'))],
       ]) +
       ledgerHtml +
+      invoicesHtml +
       '<div class="paper"><h3>Günlük sipariş raporu</h3><p>Türkiye saati • Kargo dahil sipariş özeti.</p>' +
       (rows
         .map(
@@ -284,6 +313,15 @@ export async function management(ctx) {
         .join('') || empty('Henüz sipariş yok.')) +
       '</div>'
     root.onclick = (e) => {
+      const retryBtn = e.target.closest('[data-inv-retry]')
+      if (retryBtn) {
+        const invId = retryBtn.dataset.invRetry
+        return run(retryBtn, async () => {
+          await api('finance/invoices/' + invId + '/retry', {})
+          notice('Fatura yeniden işleme alındı.')
+          if (active()) await management(ctx)
+        })
+      }
       const btn = e.target.closest('[data-refund]')
       if (!btn) return
       const id = btn.dataset.refund
@@ -307,6 +345,37 @@ export async function management(ctx) {
     return
   }
   const warehouse = area === 'warehouse'
+  const returns = await api('returns').catch(() => [])
+  if (!active()) return
+  const rmaLabels = {
+    requested: 'Talep edildi',
+    approved: 'Onaylandı',
+    rejected: 'Reddedildi',
+    received: 'Teslim alındı',
+    refunded: 'İade tamamlandı',
+  }
+  const relevantReturns = warehouse
+    ? returns.filter((r) => r.status === 'approved' || r.status === 'received' || r.status === 'refunded')
+    : returns
+  const rmaHtml =
+    '<div class="paper"><h3>' +
+    (warehouse ? 'Onaylanan iadeler (Depo teslim alma)' : 'Müşteri iade talepleri (RMA)') +
+    '</h3>' +
+    (relevantReturns
+      .map(
+        (r) =>
+          `<div class="ops-row"><div><b>#${esc(r.orderId.slice(0, 8).toUpperCase())} · ${esc(rmaLabels[r.status] || r.status)} · ${money(r.refundAmountKurus)}</b><small>${date(r.createdUtc)} · Sebep: ${esc(r.reason)}</small>${r.decisionNote ? `<small>Not: ${esc(r.decisionNote)}</small>` : ''}</div>` +
+          (warehouse
+            ? r.status === 'approved'
+              ? `<button class="mini" data-rma-receive="${esc(r.id)}">Teslim alındı + Stoğa ekle</button>`
+              : `<span class="pill">${esc(rmaLabels[r.status] || r.status)}</span>`
+            : r.status === 'requested'
+              ? `<div class="ops-controls"><input type="text" data-rma-note maxlength="200" placeholder="Karar notu"><button class="mini" data-rma-decide="approve:${esc(r.id)}">Onayla</button><button class="mini" data-rma-decide="reject:${esc(r.id)}">Reddet</button></div>`
+              : `<span class="pill">${esc(rmaLabels[r.status] || r.status)}</span>`) +
+          '</div>',
+      )
+      .join('') || empty(warehouse ? 'Teslim alınacak onaylı iade yok.' : 'Henüz iade talebi yok.')) +
+    '</div>'
   const statuses = {
     preparing: 'Hazırlanıyor',
     packed: 'Paketlendi',
@@ -328,6 +397,7 @@ export async function management(ctx) {
     }
   }
   root.innerHTML =
+    rmaHtml +
     '<div class="paper"><h3>' +
     (warehouse ? 'Paketleme ve kargo kuyruğu' : 'Sipariş desteği') +
     '</h3>' +
@@ -364,6 +434,26 @@ export async function management(ctx) {
         '</div>'
       : '')
   root.onclick = (e) => {
+    const rmaDecide = e.target.closest('[data-rma-decide]')
+    if (rmaDecide) {
+      const [verb, rmaId] = rmaDecide.dataset.rmaDecide.split(':')
+      const note = rmaDecide.closest('.ops-controls')?.querySelector('[data-rma-note]')?.value.trim() || ''
+      return run(rmaDecide, async () => {
+        await api('returns/' + rmaId + '/decision', { approve: verb === 'approve', note })
+        notice(verb === 'approve' ? 'İade talebi onaylandı.' : 'İade talebi reddedildi.')
+        if (active()) await management(ctx)
+      })
+    }
+    const rmaReceive = e.target.closest('[data-rma-receive]')
+    if (rmaReceive) {
+      const rmaId = rmaReceive.dataset.rmaReceive
+      if (!confirm('Ürün teslim alındı olarak işaretlenip stok geri yüklensin mi?')) return
+      return run(rmaReceive, async () => {
+        await api('returns/' + rmaId + '/receive', {})
+        notice('İade teslim alındı, stok geri yüklendi.')
+        if (active()) await management(ctx)
+      })
+    }
     const b = e.target.closest('[data-op]')
     if (!b) return
     const { op, id } = b.dataset

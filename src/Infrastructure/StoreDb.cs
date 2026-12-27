@@ -13,6 +13,8 @@ public sealed class StoreDb(DbContextOptions<StoreDb> options) : IdentityDbConte
     public DbSet<Purchase> Orders => Set<Purchase>();
     public DbSet<OrderNote> OrderNotes => Set<OrderNote>();
     public DbSet<RoleHistory> RoleHistory => Set<RoleHistory>();
+    public DbSet<Invoice> Invoices => Set<Invoice>();
+    public DbSet<ReturnRequest> ReturnRequests => Set<ReturnRequest>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -33,5 +35,14 @@ public sealed class StoreDb(DbContextOptions<StoreDb> options) : IdentityDbConte
             .HasForeignKey<OrderNote>(x => x.OrderId)
             .OnDelete(DeleteBehavior.Cascade);
         builder.Entity<RoleHistory>().HasIndex(x => new { x.AccountId, x.Changed });
+        builder.Entity<Invoice>().HasIndex(x => x.DedupKey).IsUnique();
+        builder.Entity<Invoice>().HasIndex(x => new { x.Status, x.NextAttemptUtc });
+        builder.Entity<Invoice>().HasIndex(x => x.OrderId);
+        builder.Entity<ReturnRequest>()
+            .HasIndex(x => x.OrderId)
+            .IsUnique()
+            .HasFilter("\"Status\" <> 'rejected'");
+        builder.Entity<ReturnRequest>().HasIndex(x => new { x.Owner, x.CreatedUtc });
+        builder.Entity<ReturnRequest>().Property(x => x.Status).IsConcurrencyToken();
     }
 }

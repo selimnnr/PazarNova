@@ -97,6 +97,62 @@ public static class ShopSetup
             ON "Profiles" ("Role") WHERE "Role" = 'super_admin'
             """);
 
+        const string emptyJsonObj = "{{}}";
+        await db.Database.ExecuteSqlRawAsync($"""
+            CREATE TABLE IF NOT EXISTS "Invoices" (
+                "Id" {(isPg ? "uuid" : "TEXT")} PRIMARY KEY,
+                "OrderId" {(isPg ? "uuid" : "TEXT")} NOT NULL,
+                "DedupKey" text NOT NULL,
+                "Kind" text NOT NULL DEFAULT 'sale',
+                "IssuerSellerId" text NOT NULL DEFAULT 'platform',
+                "RecipientSellerId" text NULL,
+                "IssuerJson" text NOT NULL DEFAULT '{emptyJsonObj}',
+                "RecipientJson" text NOT NULL DEFAULT '{emptyJsonObj}',
+                "LinesJson" text NOT NULL DEFAULT '[]',
+                "TotalKurus" {(isPg ? "bigint" : "INTEGER")} NOT NULL DEFAULT 0,
+                "Status" text NOT NULL DEFAULT 'queued',
+                "Provider" text NOT NULL DEFAULT 'simulator',
+                "ProviderRef" text NOT NULL DEFAULT '',
+                "InvoiceNumber" text NOT NULL DEFAULT '',
+                "Attempts" INTEGER NOT NULL DEFAULT 0,
+                "NextAttemptUtc" {ts} NOT NULL DEFAULT {nowExpr},
+                "LeaseUntilUtc" {ts} NULL,
+                "LeaseOwner" text NOT NULL DEFAULT '',
+                "LastError" text NOT NULL DEFAULT '',
+                "CreatedUtc" {ts} NOT NULL DEFAULT {nowExpr},
+                "UpdatedUtc" {ts} NOT NULL DEFAULT {nowExpr},
+                "CompletedUtc" {ts} NULL
+            )
+            """);
+        await db.Database.ExecuteSqlRawAsync("""
+            CREATE UNIQUE INDEX IF NOT EXISTS "IX_Invoices_DedupKey"
+            ON "Invoices" ("DedupKey")
+            """);
+        await db.Database.ExecuteSqlRawAsync("""
+            CREATE INDEX IF NOT EXISTS "IX_Invoices_Status_NextAttemptUtc"
+            ON "Invoices" ("Status", "NextAttemptUtc")
+            """);
+
+        await db.Database.ExecuteSqlRawAsync($"""
+            CREATE TABLE IF NOT EXISTS "ReturnRequests" (
+                "Id" {(isPg ? "uuid" : "TEXT")} PRIMARY KEY,
+                "OrderId" {(isPg ? "uuid" : "TEXT")} NOT NULL,
+                "Owner" text NOT NULL DEFAULT '',
+                "Reason" text NOT NULL DEFAULT '',
+                "Status" text NOT NULL DEFAULT 'requested',
+                "DecisionNote" text NOT NULL DEFAULT '',
+                "DecidedBy" text NOT NULL DEFAULT '',
+                "RefundAmountKurus" INTEGER NOT NULL DEFAULT 0,
+                "StockRestored" {boolType} NOT NULL DEFAULT {boolFalse},
+                "CreatedUtc" {ts} NOT NULL DEFAULT {nowExpr},
+                "UpdatedUtc" {ts} NOT NULL DEFAULT {nowExpr}
+            )
+            """);
+        await db.Database.ExecuteSqlRawAsync("""
+            CREATE UNIQUE INDEX IF NOT EXISTS "IX_ReturnRequests_OrderId_Active"
+            ON "ReturnRequests" ("OrderId") WHERE "Status" <> 'rejected'
+            """);
+
         await db.Database.ExecuteSqlRawAsync($"""
             CREATE TABLE IF NOT EXISTS "SchemaMigrations" (
                 "Version" text PRIMARY KEY,
@@ -109,6 +165,11 @@ public static class ShopSetup
         await db.Database.ExecuteSqlRawAsync($"""
             {insertVerb} "SchemaMigrations" ("Version", "Description")
             VALUES ('2026-12-21-01-store-prod-schema', 'Profiles IBAN/SubMerchantKey, Addresses, OrderNotes, RoleHistory, Payments fields')
+            {conflictClause}
+            """);
+        await db.Database.ExecuteSqlRawAsync($"""
+            {insertVerb} "SchemaMigrations" ("Version", "Description")
+            VALUES ('2026-12-27-01-invoices-and-rma', 'Add Invoices typed queue table and ReturnRequests RMA workflow table')
             {conflictClause}
             """);
 

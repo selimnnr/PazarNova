@@ -274,55 +274,184 @@ internalApi.MapPost("/payments/{orderId:guid}/refund", async (Guid orderId, Refu
 {
     if (string.IsNullOrWhiteSpace(req.IdempotencyKey))
         return Results.BadRequest(new { error = "IdempotencyKey gerekli." });
+    var idemKey = req.IdempotencyKey.Trim();
 
-    var existingRefund = await db.Refunds.AsNoTracking()
-        .SingleOrDefaultAsync(r => r.IdempotencyKey == req.IdempotencyKey, ct);
-    if (existingRefund != null)
+    static IResult ExistingRefundResult(PaymentRefund found, PaymentTransaction existingTx, Guid requestedOrderId)
     {
-        var existingTx = await db.Transactions.AsNoTracking().SingleAsync(t => t.Id == existingRefund.PaymentId, ct);
-        return Results.Ok(new { refund = existingRefund, paymentStatus = existingTx.Status, refundedKurus = existingTx.RefundedKurus });
+        if (existingTx.OrderId != requestedOrderId)
+            return Results.Conflict(new { error = "Bu idempotency anahtarı başka bir siparişe ait." });
+        return found.Status switch
+        {
+            "succeeded" => Results.Ok(new { refund = found, paymentStatus = existingTx.Status, refundedKurus = existingTx.RefundedKurus }),
+            "pending" => Results.Conflict(new { error = "Bu iade talebi zaten işleniyor." }),
+            _ => Results.Conflict(new { error = "Önceki iade denemesi başarısız oldu." })
+        };
     }
 
-    var tx = await db.Transactions.Include(x => x.Splits).SingleOrDefaultAsync(x => x.OrderId == orderId, ct);
-    if (tx == null) return Results.NotFound(new { error = "Ödeme kaydı bulunamadı." });
-    if (tx.Status is not (PaymentStatuses.Paid or PaymentStatuses.PartiallyRefunded))
-        return Results.Conflict(new { error = "Yalnızca tahsil edilmiş ödemeler iade edilebilir." });
+    Guid txId;
+    Guid refundId;
+    int amount;
+    string providerName;
+    PaymentTransaction txSnapshot;
 
-    var remaining = tx.AmountKurus - tx.RefundedKurus;
-    var amount = req.AmountKurus ?? remaining;
-    if (amount <= 0 || amount > remaining)
-        return Results.Conflict(new { error = $"İade tutarı geçersiz. İade edilebilir kalan tutar: {remaining} kuruş." });
-
-    var provider = providers.FirstOrDefault(p => p.Name == tx.Provider)
-        ?? throw new InvalidOperationException($"Sağlayıcı bulunamadı: {tx.Provider}");
-    var pRes = await provider.RefundAsync(tx, amount, req.Reason ?? "İade", ct);
-    if (!pRes.Succeeded)
-        return Results.Conflict(new { error = pRes.Error ?? "Sağlayıcı iadeyi reddetti." });
-
-    var existingLedger = await db.Ledger.AsNoTracking().Where(l => l.PaymentId == tx.Id).ToListAsync(ct);
-    var refundEntries = LedgerEngine.BuildRefundEntries(tx, existingLedger, amount);
-
-    var refund = new PaymentRefund
+    // Atomically validate order, check/retry idempotency, reserve refundable budget on tx.RefundedKurus,
+    // and insert/claim a "pending" PaymentRefund row BEFORE calling the external PSP.
+    await using (var reserveTx = await db.Database.BeginTransactionAsync(ct))
     {
-        PaymentId = tx.Id,
-        IdempotencyKey = req.IdempotencyKey.Trim(),
-        AmountKurus = amount,
-        Reason = (req.Reason ?? "").Trim(),
-        ProviderRefundRef = pRes.ProviderRefundRef,
-        Status = "succeeded",
-        CreatedUtc = DateTime.UtcNow
-    };
-    tx.RefundedKurus += amount;
-    tx.Status = tx.RefundedKurus >= tx.AmountKurus ? PaymentStatuses.Refunded : PaymentStatuses.PartiallyRefunded;
-    tx.CallbackNotified = false;
-    tx.UpdatedUtc = DateTime.UtcNow;
+        var existingRefund = await db.Refunds.SingleOrDefaultAsync(r => r.IdempotencyKey == idemKey, ct);
+        if (existingRefund != null)
+        {
+            var existingTx = await db.Transactions.AsNoTracking().SingleAsync(t => t.Id == existingRefund.PaymentId, ct);
+            if (existingTx.OrderId != orderId || existingRefund.Status != "failed")
+                return ExistingRefundResult(existingRefund, existingTx, orderId);
 
-    db.Refunds.Add(refund);
-    db.Ledger.AddRange(refundEntries);
-    await db.SaveChangesAsync(ct);
-    await notifier.NotifyAsync(tx, db, httpCtx.TraceIdentifier, ct);
+            // Allow safe atomic retry of a previously failed refund using the same idempotency key.
+            var retryAmount = req.AmountKurus ?? (existingTx.AmountKurus - existingTx.RefundedKurus);
+            if (retryAmount <= 0)
+                return Results.Conflict(new { error = "İade edilebilir kalan tutar yok." });
 
-    return Results.Ok(new { refund, paymentStatus = tx.Status, refundedKurus = tx.RefundedKurus });
+            var reservedRetry = await db.Transactions
+                .Where(t => t.Id == existingTx.Id
+                    && (t.Status == PaymentStatuses.Paid || t.Status == PaymentStatuses.PartiallyRefunded)
+                    && t.RefundedKurus + retryAmount <= t.AmountKurus)
+                .ExecuteUpdateAsync(s => s
+                    .SetProperty(t => t.RefundedKurus, t => t.RefundedKurus + retryAmount)
+                    .SetProperty(t => t.UpdatedUtc, DateTime.UtcNow), ct);
+            if (reservedRetry != 1)
+                return Results.Conflict(new { error = "İade tutarı kalan bakiyeyi aşıyor." });
+
+            var claimedRetry = await db.Refunds
+                .Where(r => r.Id == existingRefund.Id && r.Status == "failed")
+                .ExecuteUpdateAsync(s => s
+                    .SetProperty(r => r.Status, "pending")
+                    .SetProperty(r => r.AmountKurus, retryAmount)
+                    .SetProperty(r => r.Reason, (req.Reason ?? existingRefund.Reason).Trim()), ct);
+            if (claimedRetry != 1)
+            {
+                await reserveTx.RollbackAsync(ct);
+                return Results.Conflict(new { error = "Bu iade talebi zaten işleniyor." });
+            }
+
+            await reserveTx.CommitAsync(ct);
+            txId = existingTx.Id;
+            refundId = existingRefund.Id;
+            amount = retryAmount;
+            providerName = existingTx.Provider;
+            txSnapshot = await db.Transactions.AsNoTracking().Include(x => x.Splits).SingleAsync(t => t.Id == txId, ct);
+        }
+        else
+        {
+            var tx = await db.Transactions.AsNoTracking().Include(x => x.Splits).SingleOrDefaultAsync(x => x.OrderId == orderId, ct);
+            if (tx == null) return Results.NotFound(new { error = "Ödeme kaydı bulunamadı." });
+            if (tx.Status is not (PaymentStatuses.Paid or PaymentStatuses.PartiallyRefunded))
+                return Results.Conflict(new { error = "Yalnızca tahsil edilmiş ödemeler iade edilebilir." });
+
+            var remaining = tx.AmountKurus - tx.RefundedKurus;
+            amount = req.AmountKurus ?? remaining;
+            if (amount <= 0 || amount > remaining)
+                return Results.Conflict(new { error = $"İade tutarı geçersiz. İade edilebilir kalan tutar: {remaining} kuruş." });
+
+            // Atomic budget reservation prevents concurrent requests with DIFFERENT idempotency keys from over-refunding.
+            var reserved = await db.Transactions
+                .Where(t => t.Id == tx.Id
+                    && (t.Status == PaymentStatuses.Paid || t.Status == PaymentStatuses.PartiallyRefunded)
+                    && t.RefundedKurus + amount <= t.AmountKurus)
+                .ExecuteUpdateAsync(s => s
+                    .SetProperty(t => t.RefundedKurus, t => t.RefundedKurus + amount)
+                    .SetProperty(t => t.UpdatedUtc, DateTime.UtcNow), ct);
+            if (reserved != 1)
+                return Results.Conflict(new { error = "İade bakiyesi eşzamanlı işlemle değişti. Sayfayı yenileyin." });
+
+            var refund = new PaymentRefund
+            {
+                PaymentId = tx.Id,
+                IdempotencyKey = idemKey,
+                AmountKurus = amount,
+                Reason = (req.Reason ?? "").Trim(),
+                ProviderRefundRef = "",
+                Status = "pending",
+                CreatedUtc = DateTime.UtcNow
+            };
+            db.Refunds.Add(refund);
+            try
+            {
+                await db.SaveChangesAsync(ct);
+                await reserveTx.CommitAsync(ct);
+            }
+            catch (DbUpdateException)
+            {
+                await reserveTx.RollbackAsync(ct);
+                db.Entry(refund).State = EntityState.Detached;
+                var raceRefund = await db.Refunds.AsNoTracking().SingleOrDefaultAsync(r => r.IdempotencyKey == idemKey, ct);
+                if (raceRefund != null)
+                {
+                    var raceTx = await db.Transactions.AsNoTracking().SingleAsync(t => t.Id == raceRefund.PaymentId, ct);
+                    return ExistingRefundResult(raceRefund, raceTx, orderId);
+                }
+                throw;
+            }
+
+            txId = tx.Id;
+            refundId = refund.Id;
+            providerName = tx.Provider;
+            txSnapshot = tx;
+        }
+    }
+
+    var provider = providers.FirstOrDefault(p => p.Name == providerName)
+        ?? throw new InvalidOperationException($"Sağlayıcı bulunamadı: {providerName}");
+    ProviderRefundResult pRes;
+    try
+    {
+        pRes = await provider.RefundAsync(txSnapshot, amount, req.Reason ?? "İade", ct);
+    }
+    catch (Exception ex)
+    {
+        pRes = new ProviderRefundResult(false, "", $"Ödeme sağlayıcısı iade hatası: {ex.Message}");
+    }
+
+    if (!pRes.Succeeded)
+    {
+        await using var failTx = await db.Database.BeginTransactionAsync(ct);
+        await db.Refunds.Where(r => r.Id == refundId && r.Status == "pending")
+            .ExecuteUpdateAsync(s => s.SetProperty(r => r.Status, "failed"), ct);
+        await db.Transactions.Where(t => t.Id == txId && t.RefundedKurus >= amount)
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(t => t.RefundedKurus, t => t.RefundedKurus - amount)
+                .SetProperty(t => t.UpdatedUtc, DateTime.UtcNow), ct);
+        await failTx.CommitAsync(ct);
+        return Results.Conflict(new { error = pRes.Error ?? "Sağlayıcı iadeyi reddetti." });
+    }
+
+    PaymentTransaction finalTx;
+    PaymentRefund finalRefund;
+    await using (var finalizeTx = await db.Database.BeginTransactionAsync(ct))
+    {
+        var existingLedger = await db.Ledger.AsNoTracking().Where(l => l.PaymentId == txId).ToListAsync(ct);
+        var refundEntries = LedgerEngine.BuildRefundEntries(txSnapshot, existingLedger, amount);
+
+        await db.Refunds.Where(r => r.Id == refundId)
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(r => r.Status, "succeeded")
+                .SetProperty(r => r.ProviderRefundRef, pRes.ProviderRefundRef), ct);
+
+        var latestTx = await db.Transactions.SingleAsync(t => t.Id == txId, ct);
+        latestTx.Status = latestTx.RefundedKurus >= latestTx.AmountKurus
+            ? PaymentStatuses.Refunded
+            : PaymentStatuses.PartiallyRefunded;
+        latestTx.CallbackNotified = false;
+        latestTx.UpdatedUtc = DateTime.UtcNow;
+
+        db.Ledger.AddRange(refundEntries);
+        await db.SaveChangesAsync(ct);
+        await finalizeTx.CommitAsync(ct);
+
+        finalTx = latestTx;
+        finalRefund = await db.Refunds.AsNoTracking().SingleAsync(r => r.Id == refundId, ct);
+    }
+
+    await notifier.NotifyAsync(finalTx, db, httpCtx.TraceIdentifier, ct);
+    return Results.Ok(new { refund = finalRefund, paymentStatus = finalTx.Status, refundedKurus = finalTx.RefundedKurus });
 });
 
 internalApi.MapGet("/ledger/summary", async (PaymentsDb db, CancellationToken ct) =>

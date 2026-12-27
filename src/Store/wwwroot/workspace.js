@@ -1,4 +1,4 @@
-import { roles, staffLinks, management } from './management.js?v=18'
+import { roles, staffLinks, management } from './management.js?v=19'
 const operator = (role) => ['admin', 'super_admin'].includes(role)
 const staffOnly = (role) => ['warehouse', 'finance', 'support'].includes(role)
 const categories = ['Suluk & Matara', 'Saklama Kapları', 'Hazırlık', 'Beslenme Kutuları']

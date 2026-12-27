@@ -1,5 +1,5 @@
-import { demoApi } from './demo.js?v=18'
-import { makeWorkspace } from './workspace.js?v=18'
+import { demoApi } from './demo.js?v=19'
+import { makeWorkspace } from './workspace.js?v=19'
 const demo =
   location.hostname.endsWith('.github.io') || document.documentElement.hasAttribute('data-demo')
 const $ = (s) => document.querySelector(s)
@@ -700,9 +700,18 @@ const paymentText = {
   pending: 'Ödeme bekliyor',
   paid: 'Ödendi',
   failed: 'Ödeme başarısız',
+  expired: 'Süre doldu',
+  refund_required: 'Otomatik iade bekleniyor',
   partially_refunded: 'Kısmi iade',
   refunded: 'İade edildi',
   simulated: 'Simülasyon',
+}
+const returnText = {
+  requested: 'İade talebi inceleniyor',
+  approved: 'İade onaylandı (kargo bekleniyor)',
+  rejected: 'İade talebi reddedildi',
+  received: 'İade ürün teslim alındı',
+  refunded: 'İade tamamlandı',
 }
 async function place() {
   if (!items().length) return
@@ -742,13 +751,23 @@ async function place() {
 }
 async function orders() {
   if (!demo && !email) return account()
-  const list = demo ? read(orderKey(), []) : await api('orders/')
+  const [list, returns] = demo
+    ? [read(orderKey(), []), []]
+    : await Promise.all([api('orders/'), api('returns').catch(() => [])])
+  const rmaByOrder = new Map(returns.map((r) => [r.orderId, r]))
   openPanel(
     'Siparişlerim',
     list
       .map((o) => {
         const addr = parseAddress(o.shippingAddress)
         const canCancel = !o.cancelled && !o.packed && (!o.status || o.status === 'preparing')
+        const rma = rmaByOrder.get(o.id)
+        const canReturn =
+          !demo &&
+          !o.cancelled &&
+          ['packed', 'shipped', 'delivered'].includes(o.status) &&
+          (!rma || rma.status === 'rejected')
+        const canInvoice = !demo && ['paid', 'simulated', 'partially_refunded'].includes(o.paymentStatus)
         const payLabel = o.paymentStatus ? paymentText[o.paymentStatus] || o.paymentStatus : ''
         const payUrl =
           o.paymentStatus === 'pending' && o.checkoutUrl && /^https?:\/\//i.test(o.checkoutUrl)
@@ -765,17 +784,28 @@ async function orders() {
           (o.carrier && o.trackingNo ? ' · ' + esc(o.carrier + ' (' + o.trackingNo + ')') : '') +
           '</p>' +
           (o.refundedKurus > 0 ? '<p class="fine">İade edilen: ' + money(o.refundedKurus) + '</p>' : '') +
+          (rma
+            ? '<p class="fine">İade durumu: <strong>' +
+              esc(returnText[rma.status] || rma.status) +
+              '</strong>' +
+              (rma.decisionNote ? ' · ' + esc(rma.decisionNote) : '') +
+              '</p>'
+            : '') +
           (addr
             ? '<p class="fine">' + esc(addr.recipient + ' · ' + addr.district + '/' + addr.city + ' — ' + addr.line) + '</p>'
             : '') +
           JSON.parse(o.lines)
-            .map((i) => '<p>' + Number(i.quantity) + ' × ' + esc(label(byId(i.id))) + '</p>')
+            .map((i) => '<p>' + Number(i.quantity) + ' × ' + esc(i.name || label(byId(i.id))) + '</p>')
             .join('') +
           '<b>' +
           money(o.total) +
           '</b>' +
           (payUrl ? '<a class="primary full" href="' + esc(payUrl) + '">3D Secure Ödemeyi Tamamla</a>' : '') +
+          (canInvoice
+            ? '<a class="link full" href="api/orders/' + esc(o.id) + '/invoice.pdf" target="_blank" rel="noopener">Fatura (PDF)</a>'
+            : '') +
           (canCancel ? button('cancel:' + esc(o.id), 'Siparişi iptal et', 'link full') : '') +
+          (canReturn ? button('rma:' + esc(o.id), 'İade talebi aç', 'link full') : '') +
           '</section>'
         )
       })
@@ -958,6 +988,24 @@ document.addEventListener('click', (e) => {
             button('orders', 'Vazgeç', 'link full'),
         )
         break
+      case 'rma':
+        openPanel(
+          'İade talebi oluştur',
+          '<p>Sipariş #' +
+            esc(arg.slice(0, 8).toUpperCase()) +
+            ' için iade nedeninizi kısaca yazın.</p><label>İade nedeni<textarea id="rma-reason" rows="3" maxlength="400" placeholder="Örn. Yanlış boy / hasarlı ürün" required></textarea></label>' +
+            button('submitRma:' + esc(arg), 'İade talebini gönder', 'primary full') +
+            button('orders', 'Vazgeç', 'link full'),
+        )
+        break
+      case 'submitRma': {
+        const reason = $('#rma-reason')?.value.trim() || ''
+        if (!reason) throw Error('İade nedenini yazın.')
+        await api('orders/' + arg + '/returns', { reason })
+        notice('İade talebiniz alındı.')
+        await orders()
+        break
+      }
       case 'confirm':
         if (demo)
           save(

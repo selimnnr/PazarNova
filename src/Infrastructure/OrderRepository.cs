@@ -1,11 +1,13 @@
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Kutuva.Application;
+using Kutuva.Application.Invoicing;
 using Kutuva.Domain;
 
 namespace Kutuva.Infrastructure;
 
-public sealed class OrderRepository(StoreDb db, IPaymentGateway payments) : IOrderRepository
+public sealed class OrderRepository(StoreDb db, IPaymentGateway payments, IConfiguration cfg) : IOrderRepository
 {
     public async Task<List<Purchase>> ListAsync(string owner, CancellationToken ct)
     {
@@ -41,19 +43,22 @@ public sealed class OrderRepository(StoreDb db, IPaymentGateway payments) : IOrd
             }, JsonSerializerOptions.Web);
         }
 
-        var lines = command.Items.OrderBy(i => i.Id).ToArray();
-        var json = JsonSerializer.Serialize(lines, JsonSerializerOptions.Web);
+        var rawLines = command.Items.OrderBy(i => i.Id).ToArray();
+        var canonicalInputKey = JsonSerializer.Serialize(rawLines.Select(i => new { i.Id, i.Quantity, i.Price }), JsonSerializerOptions.Web);
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         var existing = await db.Orders.FindAsync([command.Id], ct);
         if (existing != null)
         {
-            if (existing.Owner != owner || existing.Lines != json)
+            var existingLines = JsonSerializer.Deserialize<Item[]>(existing.Lines, JsonSerializerOptions.Web) ?? [];
+            var existingKey = JsonSerializer.Serialize(existingLines.OrderBy(i => i.Id).Select(i => new { i.Id, i.Quantity, i.Price }), JsonSerializerOptions.Web);
+            if (existing.Owner != owner || existingKey != canonicalInputKey)
                 throw new ShopException("Sipariş numarası daha önce kullanılmış.");
             return existing;
         }
         int subtotal = 0;
+        var frozenLines = new List<Item>(rawLines.Length);
         var splits = new List<PaymentSplitItem>();
-        foreach (var item in lines)
+        foreach (var item in rawLines)
         {
             var product = await db.Products.AsNoTracking().SingleOrDefaultAsync(x => x.Id == item.Id, ct);
             if (product == null || !product.Active || product.Price != item.Price)
@@ -64,8 +69,11 @@ public sealed class OrderRepository(StoreDb db, IPaymentGateway payments) : IOrd
             if (updated != 1) throw new ShopException("Yeterli stok yok. Sepeti yenileyin.");
             var lineGross = checked(product.Price * item.Quantity);
             subtotal = checked(subtotal + lineGross);
-            splits.Add(new PaymentSplitItem(string.IsNullOrWhiteSpace(product.SellerId) ? "platform" : product.SellerId, lineGross));
+            var sellerKey = string.IsNullOrWhiteSpace(product.SellerId) ? "platform" : product.SellerId;
+            frozenLines.Add(new Item(item.Id, item.Quantity, item.Price, $"{product.Name} {product.Volume} · {product.Color}".Trim(), sellerKey, 2000));
+            splits.Add(new PaymentSplitItem(sellerKey, lineGross));
         }
+        var json = JsonSerializer.Serialize(frozenLines, JsonSerializerOptions.Web);
         var sellerIds = splits.Select(s => s.SellerId).Where(id => id != "platform").Distinct().ToList();
         if (sellerIds.Count > 0)
         {
@@ -101,17 +109,154 @@ public sealed class OrderRepository(StoreDb db, IPaymentGateway payments) : IOrd
         order.CheckoutUrl = payment.RedirectUrl ?? "";
 
         db.Orders.Add(order);
+        if (order.PaymentStatus == "simulated")
+            await EnqueueInvoicesForOrderAsync(db, order, cfg, ct);
         try { await db.SaveChangesAsync(ct); }
         catch (DbUpdateException)
         {
             await tx.RollbackAsync(ct);
             var prior = await db.Orders.AsNoTracking().SingleOrDefaultAsync(x => x.Id == command.Id, ct);
             if (prior == null) throw;
-            if (prior.Owner != owner || prior.Lines != json) throw new ShopException("Geçersiz sipariş numarası.");
+            var priorLines = JsonSerializer.Deserialize<Item[]>(prior.Lines, JsonSerializerOptions.Web) ?? [];
+            var priorKey = JsonSerializer.Serialize(priorLines.OrderBy(i => i.Id).Select(i => new { i.Id, i.Quantity, i.Price }), JsonSerializerOptions.Web);
+            if (prior.Owner != owner || priorKey != canonicalInputKey) throw new ShopException("Geçersiz sipariş numarası.");
             return prior;
         }
         await tx.CommitAsync(ct);
         return order;
+    }
+
+    public static async Task EnqueueInvoicesForOrderAsync(StoreDb db, Purchase order, IConfiguration cfg, CancellationToken ct)
+    {
+        var items = JsonSerializer.Deserialize<Item[]>(order.Lines, JsonSerializerOptions.Web) ?? [];
+        if (items.Length == 0) return;
+
+        var missingIds = items.Where(i => string.IsNullOrWhiteSpace(i.Name) || string.IsNullOrWhiteSpace(i.SellerId))
+            .Select(i => i.Id).Distinct().ToList();
+        var prodMap = missingIds.Count > 0
+            ? await db.Products.AsNoTracking().Where(p => missingIds.Contains(p.Id)).ToDictionaryAsync(p => p.Id, ct)
+            : new Dictionary<int, Product>();
+
+        var enriched = items.Select(i =>
+        {
+            prodMap.TryGetValue(i.Id, out var p);
+            var name = !string.IsNullOrWhiteSpace(i.Name) ? i.Name! : (p != null ? $"{p.Name} {p.Volume}".Trim() : $"Ürün #{i.Id}");
+            var seller = !string.IsNullOrWhiteSpace(i.SellerId) ? i.SellerId! : (p != null && !string.IsNullOrWhiteSpace(p.SellerId) ? p.SellerId : "platform");
+            var vat = i.VatBps > 0 ? i.VatBps : 2000;
+            return (Name: name, i.Quantity, UnitPriceKurus: (long)i.Price, SellerId: seller, VatBps: vat);
+        }).ToList();
+
+        var buyerEmail = await db.Users.AsNoTracking().Where(u => u.Id == order.Owner).Select(u => u.Email ?? "").FirstOrDefaultAsync(ct) ?? "";
+        var buyerProfile = await db.Profiles.AsNoTracking().FirstOrDefaultAsync(p => p.Id == order.Owner, ct);
+        var platformIssuerJson = JsonSerializer.Serialize(new
+        {
+            companyName = cfg["Legal:CompanyName"] ?? "Kutuva Platform",
+            mersis = cfg["Legal:Mersis"] ?? "",
+            taxOffice = cfg["Legal:TaxOffice"] ?? "",
+            taxId = cfg["Legal:TaxId"] ?? "",
+            address = cfg["Legal:Address"] ?? ""
+        }, JsonSerializerOptions.Web);
+        var recipientJson = JsonSerializer.Serialize(new
+        {
+            name = buyerProfile?.Name ?? buyerEmail,
+            email = buyerEmail,
+            shippingAddress = order.ShippingAddress
+        }, JsonSerializerOptions.Web);
+
+        var sellerIds = enriched.Select(x => x.SellerId).Where(s => s != "platform").Distinct().ToList();
+        var sellerProfiles = sellerIds.Count > 0
+            ? await db.Profiles.AsNoTracking().Where(p => sellerIds.Contains(p.Id)).ToDictionaryAsync(p => p.Id, ct)
+            : new Dictionary<string, ShopProfile>();
+        var commissionBps = int.TryParse(cfg["Payment:DefaultCommissionBps"], out var bps) ? Math.Clamp(bps, 0, 5000) : 1000;
+        var providerName = string.IsNullOrWhiteSpace(cfg["Invoicing:Provider"]) ? "simulator" : cfg["Invoicing:Provider"]!.Trim().ToLowerInvariant();
+        var now = DateTime.UtcNow;
+
+        var existingKeys = await db.Invoices.AsNoTracking()
+            .Where(i => i.OrderId == order.Id)
+            .Select(i => i.DedupKey)
+            .ToHashSetAsync(ct);
+
+        var groups = enriched.GroupBy(x => x.SellerId).ToList();
+        var shippingAssigned = false;
+        foreach (var g in groups)
+        {
+            var issuerId = g.Key;
+            var dedupKey = $"sale:{order.Id:N}:{issuerId}";
+            var invoiceLines = g.Select(x => new InvoiceLine(x.Name, x.Quantity, x.UnitPriceKurus, x.VatBps)).ToList();
+            var total = g.Sum(x => x.UnitPriceKurus * x.Quantity);
+            if (!shippingAssigned && order.Shipping > 0 && (issuerId == "platform" || groups.All(x => x.Key != "platform")))
+            {
+                invoiceLines.Add(new InvoiceLine("Kargo Hizmeti", 1, order.Shipping, 2000));
+                total += order.Shipping;
+                shippingAssigned = true;
+            }
+
+            if (!existingKeys.Contains(dedupKey))
+            {
+                var issuerJson = issuerId == "platform"
+                    ? platformIssuerJson
+                    : JsonSerializer.Serialize(new
+                    {
+                        sellerId = issuerId,
+                        shop = sellerProfiles.TryGetValue(issuerId, out var sp) ? sp.Shop : issuerId,
+                        name = sellerProfiles.TryGetValue(issuerId, out var sp2) ? sp2.Name : ""
+                    }, JsonSerializerOptions.Web);
+                db.Invoices.Add(new Invoice
+                {
+                    OrderId = order.Id,
+                    DedupKey = dedupKey,
+                    Kind = InvoiceKinds.Sale,
+                    IssuerSellerId = issuerId,
+                    RecipientSellerId = null,
+                    IssuerJson = issuerJson,
+                    RecipientJson = recipientJson,
+                    LinesJson = JsonSerializer.Serialize(invoiceLines, JsonSerializerOptions.Web),
+                    TotalKurus = total,
+                    Status = InvoiceStatuses.Queued,
+                    Provider = providerName,
+                    NextAttemptUtc = now,
+                    CreatedUtc = now,
+                    UpdatedUtc = now
+                });
+                existingKeys.Add(dedupKey);
+            }
+
+            // Marketplace platform commission invoice billed by platform to third-party seller
+            if (issuerId != "platform" && commissionBps > 0)
+            {
+                var gross = g.Sum(x => x.UnitPriceKurus * x.Quantity);
+                var fee = (long)Math.Round(gross * (commissionBps / 10_000m), MidpointRounding.AwayFromZero);
+                var commKey = $"commission:{order.Id:N}:{issuerId}";
+                if (fee > 0 && !existingKeys.Contains(commKey))
+                {
+                    var sellerRecipientJson = JsonSerializer.Serialize(new
+                    {
+                        sellerId = issuerId,
+                        shop = sellerProfiles.TryGetValue(issuerId, out var sp) ? sp.Shop : issuerId,
+                        name = sellerProfiles.TryGetValue(issuerId, out var sp2) ? sp2.Name : ""
+                    }, JsonSerializerOptions.Web);
+                    var commLines = new[] { new InvoiceLine($"Pazaryeri Komisyon Hizmeti (%{commissionBps / 100m:F2})", 1, fee, 2000) };
+                    db.Invoices.Add(new Invoice
+                    {
+                        OrderId = order.Id,
+                        DedupKey = commKey,
+                        Kind = InvoiceKinds.Commission,
+                        IssuerSellerId = "platform",
+                        RecipientSellerId = issuerId,
+                        IssuerJson = platformIssuerJson,
+                        RecipientJson = sellerRecipientJson,
+                        LinesJson = JsonSerializer.Serialize(commLines, JsonSerializerOptions.Web),
+                        TotalKurus = fee,
+                        Status = InvoiceStatuses.Queued,
+                        Provider = providerName,
+                        NextAttemptUtc = now,
+                        CreatedUtc = now,
+                        UpdatedUtc = now
+                    });
+                    existingKeys.Add(commKey);
+                }
+            }
+        }
     }
 
     public async Task<Purchase> CancelAsync(string owner, Guid id, CancellationToken ct)

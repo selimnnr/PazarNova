@@ -52,7 +52,7 @@ public sealed class Product
     public int Reviews { get; set; }
 }
 
-public record Item(int Id, int Quantity, int Price);
+public record Item(int Id, int Quantity, int Price, string? Name = null, string? SellerId = null, int VatBps = 2000);
 
 public sealed class Address
 {
@@ -123,4 +123,28 @@ public sealed class RoleHistory
     public required string NewRole { get; set; }
     public bool Suspended { get; set; }
     public DateTime Changed { get; set; } = DateTime.UtcNow;
+}
+
+public static class ReturnStatuses
+{
+    public const string Requested = "requested";
+    public const string Approved = "approved";
+    public const string Rejected = "rejected";
+    public const string Received = "received";
+    public const string Refunded = "refunded";
+}
+
+public sealed class ReturnRequest
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid OrderId { get; set; }
+    public string Owner { get; set; } = "";
+    public string Reason { get; set; } = "";
+    public string Status { get; set; } = ReturnStatuses.Requested;
+    public string DecisionNote { get; set; } = "";
+    public string DecidedBy { get; set; } = "";
+    public int RefundAmountKurus { get; set; }
+    public bool StockRestored { get; set; }
+    public DateTime CreatedUtc { get; set; } = DateTime.UtcNow;
+    public DateTime UpdatedUtc { get; set; } = DateTime.UtcNow;
 }

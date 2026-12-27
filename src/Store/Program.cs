@@ -7,8 +7,10 @@ using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Kutuva.Application;
+using Kutuva.Application.Invoicing;
 using Kutuva.Domain;
 using Kutuva.Infrastructure;
+using Kutuva.Infrastructure.Invoicing;
 using Serilog;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -106,11 +108,13 @@ builder.Services.AddSingleton<IEmailSender, SmtpEmailSender>();
 builder.Services.AddSingleton<IPaymentGateway>(sp =>
     new PaymentGateway(sp.GetRequiredService<IConfiguration>(),
         () => sp.GetRequiredService<IHttpClientFactory>().CreateClient("payments")));
+builder.Services.AddSingleton<IInvoiceProvider, SimulatorInvoiceProvider>();
 builder.Services.AddScoped<IOrderRepository, OrderRepository>();
 builder.Services.AddScoped<ICatalog, Catalog>();
 builder.Services.AddScoped<OrderCommands>();
 builder.Services.AddScoped<ShopQueries>();
 builder.Services.AddHostedService<Kutuva.Store.PendingOrderReaper>();
+builder.Services.AddHostedService<Kutuva.Store.InvoiceWorker>();
 
 var app = builder.Build();
 var appVersion = string.IsNullOrWhiteSpace(cfg["App:Version"]) ? "local" : cfg["App:Version"]!.Trim();
@@ -440,6 +444,48 @@ app.MapPost("/api/payments/callback", async (HttpContext ctx, IPaymentGateway ga
         if (!string.IsNullOrEmpty(verified.Reference)) order.PaymentRef = verified.Reference;
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
+        return Results.Ok();
+    }
+
+    if (verified.Status == "paid")
+    {
+        bool needsLateRefund = false;
+        await using (var tx = await db.Database.BeginTransactionAsync(ct))
+        {
+            // Conditional atomic update prevents PostgreSQL ReadCommitted race with PendingOrderReaper.
+            var markedPaid = await db.Orders
+                .Where(o => o.Id == verified.OrderId
+                    && !o.Cancelled
+                    && o.Status != OrderStatuses.Cancelled
+                    && o.PaymentStatus != "expired"
+                    && o.PaymentStatus != "refund_required"
+                    && o.PaymentStatus != "refunded")
+                .ExecuteUpdateAsync(s => s
+                    .SetProperty(o => o.PaymentStatus, "paid")
+                    .SetProperty(o => o.PaymentRef, o => string.IsNullOrEmpty(verified.Reference) ? o.PaymentRef : verified.Reference), ct);
+
+            if (markedPaid == 1)
+            {
+                var order = await db.Orders.AsNoTracking().SingleAsync(o => o.Id == verified.OrderId, ct);
+                await OrderRepository.EnqueueInvoicesForOrderAsync(db, order, cfg, ct);
+                await db.SaveChangesAsync(ct);
+                await tx.CommitAsync(ct);
+                return Results.Ok();
+            }
+
+            if (!await db.Orders.AsNoTracking().AnyAsync(o => o.Id == verified.OrderId, ct))
+                return Results.NotFound();
+
+            var markedRefundReq = await db.Orders
+                .Where(o => o.Id == verified.OrderId && o.PaymentStatus != "refunded")
+                .ExecuteUpdateAsync(s => s
+                    .SetProperty(o => o.PaymentStatus, "refund_required")
+                    .SetProperty(o => o.PaymentRef, o => string.IsNullOrEmpty(verified.Reference) ? o.PaymentRef : verified.Reference), ct);
+            needsLateRefund = markedRefundReq == 1;
+            await tx.CommitAsync(ct);
+        }
+        if (needsLateRefund)
+            await Kutuva.Store.PendingOrderReaper.TryRefundSingleAsync(db, gateway, verified.OrderId, ct);
         return Results.Ok();
     }
 
