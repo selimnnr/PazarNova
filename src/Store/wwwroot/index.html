@@ -12,9 +12,9 @@
     <meta name="robots" content="noindex" />
     <title>Kutuva • Saklama, Matara ve Mutfak Seçkisi</title>
     <link rel="icon" href="logo.svg" />
-    <link rel="stylesheet" href="style.css?v=17" />
-    <link rel="stylesheet" href="workspace.css?v=17" />
-    <script type="module" src="shop.js?v=17"></script>
+    <link rel="stylesheet" href="style.css?v=18" />
+    <link rel="stylesheet" href="workspace.css?v=18" />
+    <script type="module" src="shop.js?v=18"></script>
   </head>
   <body>
     <div class="bar">
@@ -64,6 +64,20 @@
           <h2 id="heading">Öne çıkanlar</h2>
           <div id="filters"></div>
         </div>
+        <div id="discovery" class="browse-tools"></div>
+        <form id="refine" class="browse-tools" hidden>
+          <input name="low" type="number" min="0" step="0.01" placeholder="En az ₺" aria-label="En düşük fiyat" />
+          <input name="high" type="number" min="0" step="0.01" placeholder="En çok ₺" aria-label="En yüksek fiyat" />
+          <select name="stars" aria-label="Minimum puan">
+            <option value="0">Tüm puanlar</option>
+            <option value="4">4 ve üzeri</option>
+            <option value="4.5">4,5 ve üzeri</option>
+          </select>
+          <label><input type="checkbox" name="available" /> Stoktakiler</label>
+          <button type="submit">Uygula</button>
+          <button type="button" data-action="resetFilters">Sıfırla</button>
+          <output></output>
+        </form>
         <div id="grid" class="grid"><p>Ürünler yükleniyor…</p></div>
         <div id="more"></div>
       </section>

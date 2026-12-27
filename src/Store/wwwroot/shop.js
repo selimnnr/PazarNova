@@ -1,5 +1,5 @@
-import { demoApi } from './demo.js?v=17'
-import { makeWorkspace } from './workspace.js?v=17'
+import { demoApi } from './demo.js?v=18'
+import { makeWorkspace } from './workspace.js?v=18'
 const demo =
   location.hostname.endsWith('.github.io') || document.documentElement.hasAttribute('data-demo')
 const $ = (s) => document.querySelector(s)
@@ -60,7 +60,9 @@ let products = [],
   toastTimer,
   returnCheckout = false
 let shown = [],
-  searchRun = 0
+  searchRun = 0,
+  compared = [],
+  limits = {}
 const button = (action, text, cls = '', attrs = '') =>
   '<button class="' + cls + '" data-action="' + action + '" ' + attrs + '>' + text + '</button>'
 function notice(message) {
@@ -220,11 +222,79 @@ function card(p) {
       'circle add',
       'aria-label="Sepete ekle" ' + (p.stock ? '' : 'disabled'),
     ) +
-    '</div></article>'
+    '</div>' +
+    button(
+      'compare:' + p.id,
+      compared.includes(p.id) ? 'Seçimi kaldır' : 'Karşılaştır',
+      'compare-choice',
+      'aria-pressed="' + compared.includes(p.id) + '"',
+    ) +
+    '</article>'
+  )
+}
+const refine = $('#refine')
+refine.onsubmit = (event) => {
+  event.preventDefault()
+  const { low, high, stars, available } = refine.elements
+  const min = Math.round(Number(low.value) * 100)
+  const max = high.value ? Math.round(Number(high.value) * 100) : Infinity
+  if (min > max) return notice('En düşük fiyat en yüksek fiyatı geçemez.')
+  limits = { min, max, rating: Number(stars.value), stock: available.checked }
+  render()
+}
+function recent() {
+  const ids = read(scoped('recent'), [])
+  return Array.isArray(ids) ? ids.filter(Number.isInteger).map(byId).filter(Boolean) : []
+}
+function discovery() {
+  compared = compared.filter(byId)
+  $('#discovery').innerHTML =
+    (recent().length && filter !== 8 ? button('list:8', 'Son görüntülenenler') : '') +
+    (filter === 8 ? button('forget', 'Geçmişi temizle') : '') +
+    (compared.length
+      ? button(
+          'comparison',
+          'Karşılaştır (' + compared.length + '/3)',
+          '',
+          compared.length < 2 ? 'disabled' : '',
+        ) + button('unselect', 'Seçimleri kaldır')
+      : '')
+}
+function comparison() {
+  const items = compared.map(byId).filter(Boolean)
+  if (items.length < 2) return notice('En az iki ürün seçin.')
+  const rows = [
+    ['Marka', (p) => esc(p.brand || 'Kutuva')],
+    ['Fiyat', (p) => money(p.price)],
+    ['Hacim', (p) => esc(p.volume)],
+    ['Renk', (p) => esc(p.color)],
+    ['Puan', rating],
+    ['Stok', (p) => (p.stock ? 'Var' : 'Tükendi')],
+    ['İncele', (p) => button('detail:' + p.id, 'Ürüne git', 'link')],
+  ]
+  openPanel(
+    'Ürün karşılaştırma',
+    '<div class="comparison"><table><thead><tr><th>Ürün</th>' +
+      items.map((p) => '<th>' + photo(p) + esc(p.name) + '</th>').join('') +
+      '</tr></thead><tbody>' +
+      rows
+        .map(
+          ([name, value]) =>
+            '<tr><th scope="row">' +
+            name +
+            '</th>' +
+            items.map((p) => '<td>' + value(p) + '</td>').join('') +
+            '</tr>',
+        )
+        .join('') +
+      '</tbody></table></div>',
+    true,
   )
 }
 function render() {
   const home = filter === -1
+  discovery()
+  refine.hidden = home
   $('#nav').innerHTML = nav
     .map(([i, title], j) => button('list:' + j, icon(i) + title, j === filter ? 'selected' : ''))
     .join('')
@@ -236,7 +306,9 @@ function render() {
       ? 'Favorilerim'
       : filter === 7
         ? '“' + term + '”'
-        : nav[filter][1]
+        : filter === 8
+          ? 'Son görüntülenenler'
+          : nav[filter][1]
   $('#filters').innerHTML = home
     ? button('list:0', 'Tümünü gör' + icon('ArrowRight'), 'link')
     : '<select aria-label="Sıralama" id="sort">' +
@@ -263,12 +335,23 @@ function render() {
     : filter === 6
       ? likes.map(byId).filter(Boolean)
       : filter === 7
-        ? shown
-        : filter === 0
-          ? products.slice()
-          : filter === 5
-            ? products.filter((p) => p.id <= 5)
-            : products.filter((p) => p.category === nav[filter][1])
+        ? shown.slice()
+        : filter === 8
+          ? recent()
+          : filter === 0
+            ? products.slice()
+            : filter === 5
+              ? products.filter((p) => p.id <= 5)
+              : products.filter((p) => p.category === nav[filter][1])
+  if (!home && limits.min !== undefined)
+    list = list.filter(
+      (p) =>
+        p.price >= limits.min &&
+        p.price <= limits.max &&
+        (!limits.stock || p.stock > 0) &&
+        (!limits.rating || (p.reviews && p.rating >= limits.rating)),
+    )
+  $('#refine output').textContent = list.length + ' ürün'
   if (sort)
     list.sort((a, b) =>
       sort === 'rating' ? b.rating - a.rating : (a.price - b.price) * (sort === 'up' ? 1 : -1),
@@ -299,6 +382,15 @@ function openPanel(title, body, wide = false) {
   panel.scrollTop = 0
 }
 function details(p) {
+  try {
+    save(
+      scoped('recent'),
+      [p.id, ...recent().map((x) => x.id).filter((id) => id !== p.id)].slice(0, 20),
+    )
+  } catch {
+    /* Storage may be disabled. */
+  }
+  discovery()
   let other = products.filter((x) => x.name === p.name)
   openPanel(
     'Ürün detayları',
@@ -492,6 +584,10 @@ function setIdentity(account) {
   userId = account.id || ''
   email = account.email
   if (before === userId) return
+  compared = []
+  if (filter === 8) filter = -1
+  refine.reset()
+  limits = {}
   const guestCart = !before ? cart : {},
     guestLikes = !before ? likes : []
   cart = loadCart(scoped('cart'))
@@ -702,6 +798,8 @@ function list(i) {
   history.replaceState(null, '', location.pathname)
   workspace.route()
   filter = i
+  refine.reset()
+  limits = {}
   sort = ''
   $('#q').value = i === 7 ? term : ''
   render()
@@ -772,6 +870,28 @@ document.addEventListener('click', (e) => {
     id = +arg
   guard(b, async () => {
     switch (cmd) {
+      case 'resetFilters':
+        refine.reset()
+        limits = {}
+        render()
+        break
+      case 'forget':
+        save(scoped('recent'), [])
+        list(-1)
+        break
+      case 'compare':
+        if (compared.includes(id)) compared = compared.filter((x) => x !== id)
+        else if (compared.length < 3) compared.push(id)
+        else return notice('En fazla üç ürün karşılaştırabilirsiniz.')
+        render()
+        break
+      case 'unselect':
+        compared = []
+        render()
+        break
+      case 'comparison':
+        comparison()
+        break
       case 'home':
         list(-1)
         break

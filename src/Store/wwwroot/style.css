@@ -200,3 +200,15 @@ dialog{padding:20px 16px}.detail{display:block}.detail .picture{height:228px}.th
 }
 @media(max-width:370px){.bottle{scale:.76}.buy strong{font-size:13px}.copy p{font-size:11px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+.browse-tools:not(:empty){display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:18px;font-size:13px}
+.browse-tools input[type=number]{width:106px}
+.browse-tools button,.browse-tools input[type=number],.browse-tools select{padding:10px;border:1px solid var(--line);background:white;border-radius:10px}
+.browse-tools button[type=submit],.browse-tools button[data-action=comparison]{background:var(--deep);color:white}
+.browse-tools output{color:var(--muted)}
+.compare-choice{width:100%;padding:10px;color:var(--teal);font-size:12px;font-weight:600;border-top:1px solid var(--line)}
+.compare-choice[aria-pressed=true]{background:#def4ed}
+.comparison{overflow:auto}
+.comparison table{width:100%;border-collapse:collapse;text-align:left;font-size:13px}
+.comparison th,.comparison td{padding:12px 8px;border-bottom:1px solid var(--line);min-width:102px}
+.comparison img{display:block;height:90px;width:90px;object-fit:contain;margin-bottom:12px}
+@media(max-width:560px){#products .title{flex-wrap:wrap;gap:10px}}
